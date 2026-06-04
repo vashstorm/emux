@@ -1,0 +1,51 @@
+# Build output (web)
+bin/
+logs/
+/emux
+dist/
+node_modules/
+web/.bun-install-stamp
+
+# Test artifacts
+test-results/
+playwright-report/
+
+# Local config (runtime generated)
+config.jsonc
+
+# OS
+.DS_Store
+
+# IDE
+.idea/
+.vscode/
+.sisyphus/
+.opencode/
+.claude/
+
+# Worktrees
+.worktrees/
+*.swp
+*.swo
+
+# Tool directories
+.omo/
+.playwright-mcp/
+
+# Logs
+*.log
+
+# SQLite database files
+data
+data-shm
+data-wal
+*.db
+*.db-journal
+
+# Electron
+out/
+dist-electron/
+*.electron.*
+
+# Design docs (local only)
+docs/

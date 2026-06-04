@@ -1,0 +1,76 @@
+import { app } from 'electron'
+import log from 'electron-log/main'
+import { shutdownTerminalSessions } from './terminal/ipc-handlers.js'
+import { getAppState } from './app-state.js'
+
+type CleanupFn = () => Promise<void> | void
+
+const cleanupHandlers: CleanupFn[] = []
+
+export function registerCleanupHandler(handler: CleanupFn): void {
+  cleanupHandlers.push(handler)
+  log.info(`Registered cleanup handler (total: ${cleanupHandlers.length})`)
+}
+
+export function setupGracefulShutdown(): void {
+  log.info('Setting up graceful shutdown handlers')
+
+  app.on('before-quit', async (event) => {
+    log.info('Before quit event received')
+    event.preventDefault()
+
+    log.info(`Running ${cleanupHandlers.length} cleanup handlers...`)
+    for (const handler of cleanupHandlers) {
+      try {
+        await handler()
+      } catch (error) {
+        log.error('Cleanup handler error:', error)
+      }
+    }
+    log.info('All cleanup handlers completed')
+
+    app.exit(0)
+  })
+
+  app.on('will-quit', () => {
+    log.info('App will quit')
+  })
+
+  process.on('SIGINT', () => {
+    log.info('Received SIGINT')
+    app.quit()
+  })
+
+  process.on('SIGTERM', () => {
+    log.info('Received SIGTERM')
+    app.quit()
+  })
+
+  log.info('Graceful shutdown handlers registered')
+}
+
+export async function closeAllTerminalSessions(): Promise<void> {
+  log.info('Closing all terminal sessions...')
+  await shutdownTerminalSessions()
+}
+
+export async function closeAllVoiceConnections(): Promise<void> {
+  log.info('Closing all voice connections...')
+}
+
+export async function cleanupTimers(): Promise<void> {
+  log.info('Cleaning up timers...')
+}
+
+export async function closeDatabase(): Promise<void> {
+  log.info('Closing database...')
+  const state = getAppState()
+  if (state.storage) {
+    try {
+      state.storage.close()
+      log.info('Database closed')
+    } catch (error) {
+      log.error('Error closing database:', error)
+    }
+  }
+}

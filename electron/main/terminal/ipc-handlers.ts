@@ -1,0 +1,99 @@
+/**
+ * Terminal IPC Handler
+ * Registers terminal IPC channels and integrates with SessionManager
+ */
+
+import { ipcMain, BrowserWindow } from 'electron';
+import { ipcResultOk } from '../../shared/ipc.js';
+import { SessionManager } from './session-manager.js';
+import type { TerminalServerMessage } from '../../shared/ipc.js';
+
+let sessionManager: SessionManager | null = null;
+let mainWindowRef: BrowserWindow | null = null;
+
+export function initTerminalIpc(mainWindow: BrowserWindow): void {
+  mainWindowRef = mainWindow;
+  sessionManager = new SessionManager();
+}
+
+export function getSessionManager(): SessionManager | null {
+  return sessionManager;
+}
+
+export function setupTerminalIpcHandlers(): void {
+  if (!sessionManager) {
+    throw new Error('Terminal IPC not initialized - call initTerminalIpc first');
+  }
+
+  ipcMain.handle('terminal:attach', async (event, payload) => {
+    validateSender(event);
+    const { sessionId, target } = await sessionManager!.attach(
+      payload.targetName,
+      payload.target,
+      { cols: payload.cols ?? 80, rows: payload.rows ?? 24 }
+    );
+    setupOutputListener(sessionId);
+    return ipcResultOk({ sessionId, target });
+  });
+
+  ipcMain.handle('terminal:input', async (event, payload) => {
+    validateSender(event);
+    const session = sessionManager!.getSession(payload.sessionId);
+    if (!session) {
+      throw new Error(`Session ${payload.sessionId} not found`);
+    }
+    session.write(payload.data);
+    return ipcResultOk(undefined);
+  });
+
+  ipcMain.handle('terminal:resize', async (event, payload) => {
+    validateSender(event);
+    const session = sessionManager!.getSession(payload.sessionId);
+    if (!session) {
+      throw new Error(`Session ${payload.sessionId} not found`);
+    }
+    session.resize({ cols: payload.cols, rows: payload.rows });
+    return ipcResultOk(undefined);
+  });
+
+  ipcMain.handle('terminal:close', async (event, payload) => {
+    validateSender(event);
+    await sessionManager!.detach(payload.sessionId);
+    return ipcResultOk(undefined);
+  });
+}
+
+function validateSender(event: Electron.IpcMainInvokeEvent): void {
+  if (!mainWindowRef) {
+    throw new Error('No main window reference');
+  }
+  if (event.sender !== mainWindowRef.webContents) {
+    throw new Error('Invalid IPC sender');
+  }
+}
+
+function setupOutputListener(sessionId: string): void {
+  if (!sessionManager || !mainWindowRef) return;
+
+  const emitter = sessionManager.getOutputEmitter(sessionId);
+  if (!emitter) return;
+
+  const handler = (message: TerminalServerMessage) => {
+    if (message.type === 'close') {
+      emitter.off('message', handler);
+    }
+    if (mainWindowRef && !mainWindowRef.isDestroyed()) {
+      mainWindowRef.webContents.send('terminal:output', message);
+    }
+  };
+
+  emitter.on('message', handler);
+  sessionManager.flushPendingOutput(sessionId);
+}
+
+export async function shutdownTerminalSessions(): Promise<void> {
+  if (sessionManager) {
+    await sessionManager.shutdown();
+    sessionManager = null;
+  }
+}

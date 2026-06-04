@@ -1,0 +1,20 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" role="img" aria-label="Emux">
+  <!-- Squircle background -->
+  <rect x="48" y="48" width="928" height="928" rx="220" fill="#111827"/>
+
+  <!-- Bold geometric W -->
+  <polyline
+    points="168,300 330,740 512,468 694,740 856,300"
+    fill="none"
+    stroke="#e8f0fe"
+    stroke-width="96"
+    stroke-linecap="round"
+    stroke-linejoin="round"
+  />
+
+  <!-- Green terminal cursor bar -->
+  <rect x="334" y="800" width="356" height="28" rx="14" fill="#4ade80"/>
+
+  <!-- Brighter inner highlight on cursor bar -->
+  <rect x="374" y="806" width="276" height="12" rx="6" fill="#86efac" opacity="0.8"/>
+</svg>
