@@ -2,24 +2,20 @@ import { describe, test, expect, vi, beforeEach, afterEach } from "vitest"
 import { TerminalIpcClient, TerminalWebSocket } from "./websocket.js"
 
 const mockEmuxTerminalApi = () => {
-  const handlers: Map<string, (msg: unknown) => void> = new Map()
+  const handlers = new Set<(msg: unknown) => void>()
   return {
     attach: vi.fn().mockResolvedValue({ ok: true, data: { sessionId: "session-1", target: "pane:%1" } }),
     input: vi.fn().mockResolvedValue({ ok: true }),
     resize: vi.fn().mockResolvedValue({ ok: true }),
     close: vi.fn().mockResolvedValue({ ok: true }),
     onOutput: vi.fn((callback: (msg: unknown) => void) => {
-      handlers.set("main", callback)
+      handlers.add(callback)
     }),
     offOutput: vi.fn((callback: (msg: unknown) => void) => {
-      const handler = handlers.get("main")
-      if (handler === callback) {
-        handlers.delete("main")
-      }
+      handlers.delete(callback)
     }),
     _triggerOutput: (msg: unknown) => {
-      const handler = handlers.get("main")
-      if (handler) handler(msg)
+      for (const handler of handlers) handler(msg)
     },
     _handlers: handlers,
   }
@@ -114,6 +110,53 @@ describe("TerminalIpcClient", () => {
     mockEmux._triggerOutput({ type: "output", data: "hello" })
 
     expect(onMessage).toHaveBeenCalledWith({ type: "output", data: "hello" })
+  })
+
+  test("ignores output for a different terminal session", async () => {
+    const onMessage = vi.fn()
+    const client = createClient({ onMessage })
+    client.connect()
+
+    await mockEmux.attach.mock.results[0]?.value
+
+    mockEmux._triggerOutput({ type: "output", data: "other", sessionId: "session-2" })
+    mockEmux._triggerOutput({ type: "output", data: "mine", sessionId: "session-1" })
+
+    expect(onMessage).toHaveBeenCalledTimes(1)
+    expect(onMessage).toHaveBeenCalledWith({
+      type: "output",
+      data: "mine",
+      sessionId: "session-1",
+    })
+  })
+
+  test("queues pre-attach output and only flushes messages for the attached session", async () => {
+    let resolveAttach:
+      | ((result: { ok: true; data: { sessionId: string; target: string } }) => void)
+      | null = null
+    mockEmux.attach.mockReturnValueOnce(
+      new Promise((resolve) => {
+        resolveAttach = resolve
+      }),
+    )
+    const onMessage = vi.fn()
+    const client = createClient({ onMessage })
+
+    client.connect()
+    mockEmux._triggerOutput({ type: "output", data: "old", sessionId: "old-session" })
+    mockEmux._triggerOutput({ type: "output", data: "ready", sessionId: "session-1" })
+
+    expect(onMessage).not.toHaveBeenCalled()
+
+    resolveAttach!({ ok: true, data: { sessionId: "session-1", target: "pane:%1" } })
+    await mockEmux.attach.mock.results[0]?.value
+
+    expect(onMessage).toHaveBeenCalledTimes(1)
+    expect(onMessage).toHaveBeenCalledWith({
+      type: "output",
+      data: "ready",
+      sessionId: "session-1",
+    })
   })
 
   test("sends input via IPC", async () => {
@@ -214,6 +257,29 @@ describe("TerminalIpcClient", () => {
     client.connect()
 
     expect(mockEmux.attach).not.toHaveBeenCalled()
+  })
+
+  test("closes remote session when attach resolves after client close", async () => {
+    let resolveAttach:
+      | ((result: { ok: true; data: { sessionId: string; target: string } }) => void)
+      | null = null
+    mockEmux.attach.mockReturnValueOnce(
+      new Promise((resolve) => {
+        resolveAttach = resolve
+      }),
+    )
+    const onOpen = vi.fn()
+    const onClose = vi.fn()
+    const client = createClient({ onOpen, onClose })
+
+    client.connect()
+    client.close()
+    resolveAttach!({ ok: true, data: { sessionId: "late-session", target: "pane:%1" } })
+    await mockEmux.attach.mock.results[0]?.value
+
+    expect(mockEmux.close).toHaveBeenCalledWith("late-session")
+    expect(onOpen).not.toHaveBeenCalled()
+    expect(onClose).toHaveBeenCalledTimes(1)
   })
 })
 

@@ -25,8 +25,9 @@ const invoke = async <T>(channel: IpcChannel, payload?: unknown): Promise<T> => 
 }
 
 type OutputHandler = (event: IpcRendererEvent, message: unknown) => void
+type RendererOutputCallback = (message: unknown) => void
 
-const terminalOutputHandlers = new Map<string, OutputHandler>()
+const terminalOutputHandlers = new Map<RendererOutputCallback, OutputHandler>()
 const voiceOutputHandlers = new Map<string, OutputHandler>()
 
 const emuxApi = {
@@ -271,19 +272,17 @@ const emuxApi = {
     close: (sessionId: string): Promise<IpcResult<void>> =>
       invoke('terminal:close', { sessionId }),
     onOutput: (callback: (message: unknown) => void): void => {
-      const id = 'terminal-main'
-      if (!terminalOutputHandlers.has(id)) {
+      if (!terminalOutputHandlers.has(callback)) {
         const handler = (_event: unknown, message: unknown) => callback(message)
-        terminalOutputHandlers.set(id, handler)
+        terminalOutputHandlers.set(callback, handler)
         ipcRenderer.on('terminal:output', handler)
       }
     },
     offOutput: (callback: (message: unknown) => void): void => {
-      const id = 'terminal-main'
-      const handler = terminalOutputHandlers.get(id)
+      const handler = terminalOutputHandlers.get(callback)
       if (handler) {
         ipcRenderer.removeListener('terminal:output', handler)
-        terminalOutputHandlers.delete(id)
+        terminalOutputHandlers.delete(callback)
       }
     },
   },

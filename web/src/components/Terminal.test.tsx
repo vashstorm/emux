@@ -1,4 +1,4 @@
-import { describe, test, expect, vi, beforeEach, afterEach } from "vitest"
+import { describe, test, expect, vi, beforeEach, afterEach, beforeAll, afterAll } from "vitest"
 import { render, screen, waitFor } from "@testing-library/react"
 import { Terminal as XTerm } from "@xterm/xterm"
 import { Unicode11Addon } from "@xterm/addon-unicode11"
@@ -22,6 +22,10 @@ const mockProposeDimensions = vi.fn(() => ({ cols: 120, rows: 40 }))
 const mockWsSend = vi.fn()
 const mockSetError = vi.fn()
 let capturedOnResize: ((size: { cols: number; rows: number }) => void) | null = null
+let mockElementClientWidth = 1024
+let mockElementClientHeight = 768
+let originalClientWidthDescriptor: PropertyDescriptor | undefined
+let originalClientHeightDescriptor: PropertyDescriptor | undefined
 
 vi.mock("@xterm/xterm", () => ({
   Terminal: vi.fn().mockImplementation((options) => ({
@@ -30,7 +34,7 @@ vi.mock("@xterm/xterm", () => ({
     unicode: {
       activeVersion: "6",
     },
-    options: { fontSize: options?.fontSize },
+    options: { fontSize: options?.fontSize, fontWeight: options?.fontWeight },
     open: mockXTermOpen,
     write: mockXTermWrite,
     writeln: mockXTermWriteln,
@@ -112,8 +116,46 @@ const mockSelectedPane: SelectedPane = {
 }
 
 describe("Terminal", () => {
+  beforeAll(() => {
+    originalClientWidthDescriptor = Object.getOwnPropertyDescriptor(
+      HTMLElement.prototype,
+      "clientWidth",
+    )
+    originalClientHeightDescriptor = Object.getOwnPropertyDescriptor(
+      HTMLElement.prototype,
+      "clientHeight",
+    )
+    Object.defineProperty(HTMLElement.prototype, "clientWidth", {
+      configurable: true,
+      get() {
+        return mockElementClientWidth
+      },
+    })
+    Object.defineProperty(HTMLElement.prototype, "clientHeight", {
+      configurable: true,
+      get() {
+        return mockElementClientHeight
+      },
+    })
+  })
+
+  afterAll(() => {
+    if (originalClientWidthDescriptor) {
+      Object.defineProperty(HTMLElement.prototype, "clientWidth", originalClientWidthDescriptor)
+    } else {
+      delete (HTMLElement.prototype as { clientWidth?: number }).clientWidth
+    }
+    if (originalClientHeightDescriptor) {
+      Object.defineProperty(HTMLElement.prototype, "clientHeight", originalClientHeightDescriptor)
+    } else {
+      delete (HTMLElement.prototype as { clientHeight?: number }).clientHeight
+    }
+  })
+
   beforeEach(() => {
     sessionStorage.clear()
+    mockElementClientWidth = 1024
+    mockElementClientHeight = 768
     mockUISettings = {
       theme: "dark",
       windowTheme: "dark",
@@ -206,6 +248,22 @@ describe("Terminal", () => {
     expect(mockXTermResize).toHaveBeenCalledWith(120, 40)
     expect(callArgs.cols).toBe(120)
     expect(callArgs.rows).toBe(40)
+  })
+
+  test("uses source dimensions when the terminal container cannot be measured yet", async () => {
+    mockElementClientWidth = 0
+    mockElementClientHeight = 0
+
+    render(<Terminal selectedPane={mockSelectedPane} sourceSize={{ cols: 132, rows: 33 }} />)
+
+    await waitFor(() => {
+      expect(vi.mocked(TerminalWebSocket).mock.calls.length).toBeGreaterThan(0)
+    })
+    const callArgs = vi.mocked(TerminalWebSocket).mock.calls[0]![0]
+    expect(mockProposeDimensions).not.toHaveBeenCalled()
+    expect(mockXTermResize).not.toHaveBeenCalled()
+    expect(callArgs.cols).toBe(132)
+    expect(callArgs.rows).toBe(33)
   })
 
   test("redraws terminal after fitting the viewport", async () => {
@@ -384,5 +442,24 @@ describe("Terminal", () => {
 
     const xtermOptions = vi.mocked(XTerm).mock.calls[0]![0]!
     expect(xtermOptions.fontWeight).toBe("bold")
+  })
+
+  test("updates terminal font settings without recreating the connection", async () => {
+    const { rerender } = render(<Terminal selectedPane={mockSelectedPane} />)
+
+    await waitFor(() => {
+      expect(TerminalWebSocket).toHaveBeenCalledTimes(1)
+    })
+
+    const xtermInstance = vi.mocked(XTerm).mock.results[0]!.value
+    mockUISettings = { ...mockUISettings, uiScaleStep: 4, terminalFontWeight: "bold" }
+    rerender(<Terminal selectedPane={mockSelectedPane} windowTheme="light" />)
+
+    await waitFor(() => {
+      expect(xtermInstance.options.fontSize).toBe(20)
+    })
+    expect(xtermInstance.options.fontWeight).toBe("bold")
+    expect(TerminalWebSocket).toHaveBeenCalledTimes(1)
+    expect(mockClose).not.toHaveBeenCalled()
   })
 })

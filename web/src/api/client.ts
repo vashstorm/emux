@@ -1033,10 +1033,16 @@ export async function getConnectionHealth(targetName: string): Promise<Connectio
   return normalizeConnectionHealth(await ipcInvoke(result))
 }
 
+function defaultAppConfig(): AppConfig {
+  return normalizeAppConfig({})
+}
+
 export async function getConfig(): Promise<AppConfig> {
   const result = (await window.emux?.config.get()) as IpcResult<RawAppConfig> | undefined
   if (!result) {
-    throw new ApiError("not_implemented", "Config not available")
+    // Non-Electron environment (e.g. `make dev` Vite dev server): return
+    // sensible defaults so the UI renders normally without IPC.
+    return defaultAppConfig()
   }
   const raw = await ipcInvoke(result)
   return normalizeAppConfig(raw)
@@ -1045,7 +1051,9 @@ export async function getConfig(): Promise<AppConfig> {
 export async function updateConfig(data: AppConfig): Promise<AppConfig> {
   const result = (await window.emux?.config.update(toConfigPayload(data))) as IpcResult<RawAppConfig> | undefined
   if (!result) {
-    throw new ApiError("not_implemented", "Config not available")
+    // Non-Electron environment: pretend the update succeeded and return the
+    // data unchanged so callers (e.g. theme toggle) don't error out.
+    return data
   }
   const raw = await ipcInvoke(result)
   return normalizeAppConfig(raw)

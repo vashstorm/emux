@@ -6,10 +6,10 @@ export type ClientMessage =
   | { type: "close" }
 
 export type ServerMessage =
-  | { type: "output"; data: string }
-  | { type: "status"; status: string }
-  | { type: "error"; error: { code: string; message: string } }
-  | { type: "close" }
+  | { type: "output"; data: string; sessionId?: string }
+  | { type: "status"; status: string; sessionId?: string }
+  | { type: "error"; error: { code: string; message: string }; sessionId?: string }
+  | { type: "close"; sessionId?: string }
 
 export interface TerminalIpcClientOptions {
   targetName: string
@@ -39,15 +39,27 @@ export class TerminalIpcClient {
   private connected = false
   private closed = false
   private outputHandler: ((message: ServerMessage) => void) | null = null
+  private pendingMessages: ServerMessage[] = []
 
   constructor(options: TerminalIpcClientOptions) {
     this.options = options
     this.outputHandler = (message: ServerMessage) => {
-      if (message.type === "close") {
-        this.handleClose()
-      } else {
-        this.options.onMessage(message)
+      if (message.sessionId && !this.sessionId) {
+        this.pendingMessages.push(message)
+        return
       }
+      if (!this.isMessageForCurrentSession(message)) {
+        return
+      }
+      this.handleMessage(message)
+    }
+  }
+
+  private handleMessage(message: ServerMessage): void {
+    if (message.type === "close") {
+      this.handleClose()
+    } else {
+      this.options.onMessage(message)
     }
   }
 
@@ -60,6 +72,13 @@ export class TerminalIpcClient {
     if (pane) return `pane:${pane}`
     if (windowId) return `window:${windowId}`
     return `session:${session}`
+  }
+
+  private isMessageForCurrentSession(message: ServerMessage): boolean {
+    if (!message.sessionId || !this.sessionId) {
+      return true
+    }
+    return message.sessionId === this.sessionId
   }
 
   connect(): void {
@@ -92,6 +111,9 @@ export class TerminalIpcClient {
 
         if (!result.ok || !result.data) {
           window.emux?.terminal.offOutput(this.outputHandler as (message: unknown) => void)
+          if (this.closed) {
+            return
+          }
           this.options.onError?.({
             event: result.error ?? { code: "unknown", message: "Failed to attach" },
             target: "ipc",
@@ -100,12 +122,25 @@ export class TerminalIpcClient {
           return
         }
 
+        if (this.closed) {
+          try {
+            await window.emux!.terminal.close(result.data.sessionId)
+          } catch {
+            void 0
+          }
+          return
+        }
+
         this.sessionId = result.data.sessionId
         this.connected = true
 
         this.options.onOpen?.()
+        this.flushPendingMessages()
       } catch (err) {
         window.emux?.terminal.offOutput(this.outputHandler as (message: unknown) => void)
+        if (this.closed) {
+          return
+        }
         this.options.onError?.({
           event: err,
           target: "ipc",
@@ -173,6 +208,7 @@ export class TerminalIpcClient {
     if (this.outputHandler) {
       this.options.onClose?.()
     }
+    this.pendingMessages = []
   }
 
   private handleClose(): void {
@@ -182,6 +218,16 @@ export class TerminalIpcClient {
         window.emux.terminal.offOutput(this.outputHandler as (message: unknown) => void)
       }
       this.options.onClose?.()
+    }
+    this.pendingMessages = []
+  }
+
+  private flushPendingMessages(): void {
+    const pendingMessages = this.pendingMessages.splice(0)
+    for (const message of pendingMessages) {
+      if (this.isMessageForCurrentSession(message)) {
+        this.handleMessage(message)
+      }
     }
   }
 

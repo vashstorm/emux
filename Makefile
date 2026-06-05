@@ -27,9 +27,7 @@ typecheck:
 	bun run --cwd web typecheck
 	npx tsc --noEmit -p electron/tsconfig.json
 
-# Start the Vite HTTP dev server (frontend only, no Electron)
-dev: web/.bun-install-stamp
-	bun run --cwd web dev
+dev: electron-dev
 
 e2e: electron-desktop-e2e
 

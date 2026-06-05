@@ -83,7 +83,7 @@ function setupOutputListener(sessionId: string): void {
       emitter.off('message', handler);
     }
     if (mainWindowRef && !mainWindowRef.isDestroyed()) {
-      mainWindowRef.webContents.send('terminal:output', message);
+      mainWindowRef.webContents.send('terminal:output', { ...message, sessionId });
     }
   };
 

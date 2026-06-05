@@ -44,6 +44,10 @@ function redrawTerminal(terminal: XTermType) {
   terminal.refresh(0, Math.max(0, terminal.rows - 1))
 }
 
+function hasMeasurableContainer(container: HTMLDivElement): boolean {
+  return container.clientWidth > 0 && container.clientHeight > 0
+}
+
 export const Terminal = memo(function Terminal({ selectedPane, windowTheme, sourceSize }: TerminalProps) {
   const { setError, uiSettings } = useAppState()
   const { targetName, session, window: windowId, pane } = selectedPane
@@ -57,6 +61,7 @@ export const Terminal = memo(function Terminal({ selectedPane, windowTheme, sour
   const resizeTimeoutRefs = useRef<number[]>([])
   const lastSentSizeRef = useRef<TerminalSize | null>(null)
   const sourceSizeRef = useRef<TerminalSize | null>(sourceSize ?? null)
+  const suppressNextCloseRef = useRef(false)
   const [disconnected, setDisconnected] = useState(false)
   const [errorMessage, setErrorMessage] = useState<string | null>(null)
   const [xtermLoading, setXtermLoading] = useState(true)
@@ -90,11 +95,14 @@ export const Terminal = memo(function Terminal({ selectedPane, windowTheme, sour
     const container = containerRef.current
     if (!terminal || !fitAddon || !container) return null
 
+    if (!hasMeasurableContainer(container)) {
+      return sourceSizeRef.current ?? normalizeTerminalSize(terminal.cols, terminal.rows)
+    }
+
     const proposed = fitAddon.proposeDimensions()
-    const fittedSize = normalizeTerminalSize(
-      proposed?.cols ?? terminal.cols,
-      proposed?.rows ?? terminal.rows,
-    )
+    const fittedSize = proposed
+      ? normalizeTerminalSize(proposed.cols, proposed.rows)
+      : null
     const nextSize = resolveDisplaySize(fittedSize, sourceSizeRef.current)
     if (nextSize && (nextSize.cols !== terminal.cols || nextSize.rows !== terminal.rows)) {
       terminal.resize(nextSize.cols, nextSize.rows)
@@ -129,8 +137,11 @@ export const Terminal = memo(function Terminal({ selectedPane, windowTheme, sour
     const terminal = terminalRef.current
     if (!terminal) return
     terminal.options.fontSize = getTerminalFontPx(uiSettings.uiScaleStep)
-    fitAndSyncSize(true)
-  }, [fitAndSyncSize, uiSettings.uiScaleStep])
+    terminal.options.fontWeight =
+      uiSettings.terminalFontWeight as import("@xterm/xterm").FontWeight
+    redrawTerminal(terminal)
+    scheduleDeferredFit()
+  }, [scheduleDeferredFit, uiSettings.uiScaleStep, uiSettings.terminalFontWeight])
 
   useEffect(() => {
     sourceSizeRef.current = sourceSize ?? null
@@ -145,6 +156,7 @@ export const Terminal = memo(function Terminal({ selectedPane, windowTheme, sour
 
       setDisconnected(false)
       setErrorMessage(null)
+      suppressNextCloseRef.current = false
 
       const ws = new TerminalWebSocket({
         targetName,
@@ -185,6 +197,7 @@ export const Terminal = memo(function Terminal({ selectedPane, windowTheme, sour
           setError(null)
         },
         onClose: () => {
+          if (suppressNextCloseRef.current) return
           setDisconnected(true)
         },
         onError: () => {
@@ -203,6 +216,7 @@ export const Terminal = memo(function Terminal({ selectedPane, windowTheme, sour
     if (!containerRef.current) return
 
     let cancelled = false
+    setXtermLoading(true)
 
     void (async () => {
       try {
@@ -295,6 +309,7 @@ export const Terminal = memo(function Terminal({ selectedPane, windowTheme, sour
 
     return () => {
       cancelled = true
+      suppressNextCloseRef.current = true
       resizeObserverRef.current?.disconnect()
       window.removeEventListener("resize", scheduleDeferredFit)
       clearDeferredFits()
@@ -311,8 +326,6 @@ export const Terminal = memo(function Terminal({ selectedPane, windowTheme, sour
     connectWebSocket,
     fitAndSyncSize,
     scheduleDeferredFit,
-    uiSettings.uiScaleStep,
-    uiSettings.terminalFontWeight,
   ])
 
   useEffect(() => {
