@@ -376,17 +376,8 @@ export const WindowTabs = memo(function WindowTabs({
         minHeight: 52,
         paddingX: "calc(var(--spacing-lg) - 6px)",
         paddingY: 0,
-        background: (theme) =>
-          theme.palette.mode === "dark" ? "rgba(13, 17, 23, 0.85)" : "rgba(250, 251, 253, 0.92)",
-        backdropFilter: "blur(16px) saturate(180%)",
-        WebkitBackdropFilter: "blur(16px) saturate(180%)",
-        borderBottom: "1px solid",
-        borderColor: (theme) =>
-          theme.palette.mode === "dark" ? "rgba(255,255,255,0.06)" : "rgba(0,0,0,0.07)",
-        boxShadow: (theme) =>
-          theme.palette.mode === "dark"
-            ? "0 1px 0 rgba(255,255,255,0.04), 0 4px 16px rgba(0,0,0,0.28)"
-            : "0 1px 0 rgba(0,0,0,0.05), 0 2px 12px rgba(0,0,0,0.05)",
+        background: "var(--color-panel)",
+        borderBottom: "2px solid var(--color-panel-border)",
         flexShrink: 0,
       }}
     >
@@ -460,77 +451,29 @@ export const WindowTabs = memo(function WindowTabs({
                   ? (theme) =>
                       hasNonDefaultStatus
                         ? statusTone.selectedBackgroundColor
-                        : theme.palette.mode === "dark"
-                          ? "rgba(107, 130, 245, 0.14)"
-                          : "rgba(255, 255, 255, 0.95)"
-                  : "transparent",
-                border: "1px solid",
+                        : "var(--color-accent-subtle)"
+                  : "var(--color-surface)",
+                border: "2px solid",
                 borderColor: isActive
-                  ? (theme) =>
-                      hasNonDefaultStatus
-                        ? statusTone.softBorderColor
-                        : theme.palette.mode === "dark"
-                          ? "rgba(107, 130, 245, 0.5)"
-                          : "rgba(79, 107, 237, 0.45)"
-                  : (theme) =>
-                      theme.palette.mode === "dark"
-                        ? "rgba(255, 255, 255, 0.15)"
-                        : "rgba(15, 23, 42, 0.18)",
+                  ? "var(--color-panel-border)"
+                  : "transparent",
                 color: isActive
                   ? hasNonDefaultStatus
                     ? statusTone.color
-                    : "primary.main"
-                  : "text.secondary",
+                    : "var(--color-accent)"
+                  : "var(--color-text-muted)",
                 fontWeight: isActive ? 600 : 400,
-                transform: isActive ? "translateY(-1px)" : "none",
-                boxShadow: isActive
-                  ? (theme) =>
-                      hasNonDefaultStatus
-                        ? [
-                            `0 2px 12px ${statusTone.softBorderColor}`,
-                            theme.palette.mode === "dark"
-                              ? "0 4px 16px rgba(0,0,0,0.5)"
-                              : "0 2px 8px rgba(0,0,0,0.10)",
-                          ].join(", ")
-                        : theme.palette.mode === "dark"
-                          ? "0 2px 12px rgba(0,0,0,0.5), 0 0 0 1px rgba(107,130,245,0.35)"
-                          : "0 2px 8px rgba(0,0,0,0.12), 0 0 0 1px rgba(79,107,237,0.25)"
-                  : "none",
-                transition: "all 180ms cubic-bezier(0.34, 1.56, 0.64, 1)",
+                transform: isActive ? "translateY(0)" : "none",
+                boxShadow: isActive ? "var(--shadow-sm)" : "none",
+                transition: "all var(--transition-fast)",
                 "&:hover": {
                   background: isActive
                     ? undefined
-                    : (theme) =>
-                        theme.palette.mode === "dark"
-                          ? "rgba(255,255,255,0.05)"
-                          : "rgba(0,0,0,0.04)",
-                  borderColor: hasNonDefaultStatus
-                    ? statusTone.softBorderColor
-                    : (theme) =>
-                        theme.palette.mode === "dark"
-                          ? "rgba(107,130,245,0.38)"
-                          : "rgba(79,107,237,0.3)",
-                  transform: "translateY(-1px)",
-                  color: isActive ? undefined : "text.primary",
+                    : "var(--color-surface-hover)",
+                  borderColor: isActive ? undefined : "var(--color-panel-border)",
+                  transform: "translateY(0)",
+                  color: isActive ? undefined : "var(--color-text)",
                 },
-                /* Top-edge accent stripe for active tab */
-                "&::after": isActive
-                  ? {
-                      content: '""',
-                      position: "absolute",
-                      top: -1,
-                      left: "20%",
-                      right: "20%",
-                      height: "2px",
-                      borderRadius: "0 0 3px 3px",
-                      background: hasNonDefaultStatus
-                        ? statusTone.color
-                        : "linear-gradient(90deg, #4f6bed, #7c3aed)",
-                      boxShadow: hasNonDefaultStatus
-                        ? `0 0 8px ${statusTone.softBorderColor}`
-                        : "0 0 8px rgba(107,130,245,0.5)",
-                    }
-                  : {},
               }}
               label={
                 <Stack
@@ -557,17 +500,14 @@ export const WindowTabs = memo(function WindowTabs({
                       background: isActive
                         ? hasNonDefaultStatus
                           ? statusTone.color
-                          : "linear-gradient(135deg, #4f6bed, #7c3aed)"
+                          : "var(--color-accent-gradient)"
                         : undefined,
-                      backgroundColor: isActive ? undefined : "action.disabledBackground",
-                      color: isActive ? "#fff" : "text.disabled",
-                      border: isActive ? "none" : "1px solid",
-                      borderColor: isActive ? "transparent" : "divider",
-                      boxShadow:
-                        isActive && !hasNonDefaultStatus
-                          ? "0 0 6px rgba(107,130,245,0.45)"
-                          : "none",
-                      transition: "all 180ms cubic-bezier(0.34, 1.56, 0.64, 1)",
+                      backgroundColor: isActive ? undefined : "var(--color-surface-hover)",
+                      color: isActive ? "#fff" : "var(--color-text-muted)",
+                      border: "1px solid",
+                      borderColor: isActive ? "transparent" : "var(--color-panel-border)",
+                      boxShadow: "none",
+                      transition: "all var(--transition-fast)",
                     }}
                   >
                     {window.index}

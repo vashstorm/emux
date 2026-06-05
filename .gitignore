@@ -49,3 +49,4 @@ dist-electron/
 
 # Design docs (local only)
 docs/
+build/

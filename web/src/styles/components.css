@@ -1082,8 +1082,9 @@
   border-radius: var(--radius-input);
   font-size: var(--font-size-sm);
   background-color: var(--color-input-bg);
-  border: 1px solid var(--color-input-border);
+  border: 2px solid var(--color-input-border);
   color: var(--color-input-text);
+  box-shadow: var(--shadow-inner);
   transition: all var(--transition-base);
   outline: none;
 }
@@ -1095,10 +1096,7 @@
 .form-field input:focus,
 .form-field select:focus {
   border-color: var(--color-input-border-focus);
-  box-shadow: 0 0 0 2px var(--color-accent-subtle);
-}
-
-.form-field input::placeholder {
+  box-shadow: var(--shadow-inner), 0 0 0 2px var(--color-accent-subtle);
 }
 
 .form-field select {
@@ -1126,23 +1124,50 @@
   font-weight: var(--font-weight-semibold);
   text-transform: uppercase;
   letter-spacing: var(--letter-spacing-wide);
-  transition: all var(--transition-base);
+  border: 2px solid var(--color-text);
+  box-shadow: var(--shadow-sm);
+  transition: all var(--transition-fast);
+  cursor: pointer;
 }
 
 .form-button:disabled {
   opacity: 0.3;
   cursor: not-allowed;
   filter: grayscale(1);
+  box-shadow: none;
+  transform: none;
 }
 
 .form-button-primary {
+  background-color: var(--color-accent);
+  color: #ffffff;
 }
 
 .form-button-primary:hover:not(:disabled) {
-  transform: translateY(-1px);
+  transform: translate(-1px, -1px);
+  box-shadow: var(--shadow-md);
+  background-color: var(--color-accent-hover);
+}
+
+.form-button-primary:active:not(:disabled) {
+  transform: translate(1px, 1px);
+  box-shadow: none;
 }
 
 .form-button-secondary {
+  background-color: var(--color-panel);
+  color: var(--color-text);
+}
+
+.form-button-secondary:hover:not(:disabled) {
+  transform: translate(-1px, -1px);
+  box-shadow: var(--shadow-md);
+  background-color: var(--color-surface-hover);
+}
+
+.form-button-secondary:active:not(:disabled) {
+  transform: translate(1px, 1px);
+  box-shadow: none;
 }
 
 /* --- Session List --- */
@@ -2622,46 +2647,82 @@ input[type="range"]::-webkit-slider-thumb:hover {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  padding: 1px 4px;
+  padding: 2px 6px;
   border-radius: var(--radius-sm);
   font-size: var(--font-size-2xs);
   font-weight: var(--font-weight-semibold);
   text-transform: uppercase;
   letter-spacing: var(--letter-spacing-wide);
-  transition: all var(--transition-base);
+  border: 1px solid var(--color-text);
+  box-shadow: var(--shadow-sm);
+  transition: all var(--transition-fast);
   cursor: pointer;
 }
 
 .btn-primary {
+  background-color: var(--color-accent);
+  color: #ffffff;
 }
 
 .btn-primary:hover:not(:disabled) {
-  transform: translateY(-1px);
+  transform: translate(-1px, -1px);
+  box-shadow: var(--shadow-md);
+  background-color: var(--color-accent-hover);
+}
+
+.btn-primary:active:not(:disabled) {
+  transform: translate(1px, 1px);
+  box-shadow: none;
 }
 
 .btn-primary:disabled {
   opacity: 0.5;
   cursor: not-allowed;
   filter: grayscale(1);
+  box-shadow: none;
+  transform: none;
 }
 
 .btn-secondary {
+  background-color: var(--color-panel);
+  color: var(--color-text);
 }
 
 .btn-secondary:hover:not(:disabled) {
+  transform: translate(-1px, -1px);
+  box-shadow: var(--shadow-md);
+  background-color: var(--color-surface-hover);
+}
+
+.btn-secondary:active:not(:disabled) {
+  transform: translate(1px, 1px);
+  box-shadow: none;
 }
 
 .settings-new-connection-btn {
-  padding: 2px 6px;
+  padding: 2px 8px;
   font-size: var(--font-size-2xs);
   border-radius: var(--radius-sm);
   font-weight: var(--font-weight-semibold);
   text-transform: uppercase;
   letter-spacing: var(--letter-spacing-wide);
-  transition: all var(--transition-base);
+  border: 1px solid var(--color-text);
+  box-shadow: var(--shadow-sm);
+  background-color: var(--color-panel);
+  color: var(--color-text);
+  transition: all var(--transition-fast);
+  cursor: pointer;
 }
 
 .settings-new-connection-btn:hover {
+  transform: translate(-1px, -1px);
+  box-shadow: var(--shadow-md);
+  background-color: var(--color-surface-hover);
+}
+
+.settings-new-connection-btn:active {
+  transform: translate(1px, 1px);
+  box-shadow: none;
 }
 
 .connection-edit-btn,

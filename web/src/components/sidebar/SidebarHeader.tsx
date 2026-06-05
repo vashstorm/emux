@@ -26,7 +26,7 @@ export const SidebarHeader = memo(function SidebarHeader({ activeView, onViewCha
     <Box
       className="sidebar-header"
       sx={{
-        minHeight: 48,
+        minHeight: "var(--app-shell-header-height, 42px)",
         display: "flex",
         alignItems: "center",
         px: "var(--spacing-lg)",
