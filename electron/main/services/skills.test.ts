@@ -36,17 +36,19 @@ describe("SkillService", () => {
   describe("create", () => {
     it("should create a new skill", () => {
       const skill = service.create({
+        id: "test_skill",
         name: "Test Skill",
         description: "A test skill",
-        prompt: "Test prompt",
+        fullPrompt: "Test prompt",
         script: "test script",
       })
 
       expect(skill.id).toBeDefined()
       expect(skill.name).toBe("Test Skill")
       expect(skill.description).toBe("A test skill")
-      expect(skill.prompt).toBe("Test prompt")
+      expect(skill.fullPrompt).toBe("Test prompt")
       expect(skill.script).toBe("test script")
+      expect(skill.enabled).toBe(true)
       expect(skill.createdAt).toBeDefined()
       expect(skill.updatedAt).toBeDefined()
     })
@@ -58,11 +60,12 @@ describe("SkillService", () => {
       })
 
       const skillsDir = path.join(tempDir, "skills")
-      const skillFile = path.join(skillsDir, `${skill.id}.json`)
+      const skillFile = path.join(skillsDir, `${skill.id}.md`)
       expect(fs.existsSync(skillFile)).toBe(true)
 
-      const content = JSON.parse(fs.readFileSync(skillFile, { encoding: "utf-8" }))
-      expect(content.name).toBe("Save Test Skill")
+      const content = fs.readFileSync(skillFile, { encoding: "utf-8" })
+      expect(content).toContain("id: save_test_skill")
+      expect(content).toContain("name: Save Test Skill")
     })
   })
 
@@ -141,6 +144,79 @@ describe("SkillService", () => {
       const external = skills.find((s) => s.id === "external_skill")
       expect(external).toBeDefined()
       expect(external?.name).toBe("External Skill")
+      expect(external?.fullPrompt).toBe("External prompt")
+    })
+
+    it("should load grouped markdown skills from skills directory", () => {
+      const skillsDir = path.join(tempDir, "skills")
+      fs.mkdirSync(path.join(skillsDir, "tmux"), { recursive: true })
+
+      fs.writeFileSync(
+        path.join(skillsDir, "tmux", "sessions.md"),
+        `---
+id: list_sessions
+enabled: true
+---
+
+# List Sessions
+
+List all tmux sessions.
+---
+id: delete_session
+enabled: false
+---
+
+# Delete Session
+
+Delete a tmux session.
+`,
+        { encoding: "utf-8" }
+      )
+
+      const newService = new SkillService(path.join(tempDir, "config.jsonc"))
+      const skills = newService.list()
+
+      expect(skills.map((skill) => skill.id)).toEqual(["list_sessions", "delete_session"])
+      expect(newService.getById("list_sessions")?.sourceFile).toBe(path.join("tmux", "sessions.md"))
+      expect(newService.getById("delete_session")?.enabled).toBe(false)
+      expect(newService.getById("list_sessions")?.fullPrompt).toContain("# List Sessions")
+    })
+
+    it("should persist markdown skill updates without dropping grouped siblings", () => {
+      const skillsDir = path.join(tempDir, "skills")
+      fs.mkdirSync(skillsDir, { recursive: true })
+      fs.writeFileSync(
+        path.join(skillsDir, "navigation.md"),
+        `---
+id: navigate_frontend
+enabled: true
+---
+
+# Navigate Frontend
+
+Navigate the frontend UI.
+---
+id: get_current_focus
+enabled: true
+---
+
+# Get Current Focus
+
+Read the focused pane.
+`,
+        { encoding: "utf-8" }
+      )
+
+      const newService = new SkillService(path.join(tempDir, "config.jsonc"))
+      newService.update("navigate_frontend", {
+        enabled: false,
+        description: "Navigate to frontend pages with custom routes",
+      })
+
+      const reloaded = new SkillService(path.join(tempDir, "config.jsonc"))
+      expect(reloaded.getById("navigate_frontend")?.enabled).toBe(false)
+      expect(reloaded.getById("navigate_frontend")?.description).toBe("Navigate to frontend pages with custom routes")
+      expect(reloaded.getById("get_current_focus")).toBeDefined()
     })
   })
 })

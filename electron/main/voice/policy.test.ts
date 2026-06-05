@@ -66,6 +66,12 @@ describe("policy.ts", () => {
       expect(result.allowed).toBe(true);
     });
 
+    it("should allow sendText and sendMessage when voice is enabled", () => {
+      const config = createOmniConfig();
+      expect(checkVoicePolicy(config, "sendText").allowed).toBe(true);
+      expect(checkVoicePolicy(config, "sendMessage").allowed).toBe(true);
+    });
+
     it("should allow stop operation", () => {
       const config = createOmniConfig();
       const result = checkVoicePolicy(config, "stop");

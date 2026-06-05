@@ -1,6 +1,6 @@
 /**
  * IPC Type Definitions
- * Mirrors frontend (web/src/api/client.ts) and Rust backend types
+ * Shared between the Electron main process and renderer API client.
  */
 
 export interface ConnectionConfig {
@@ -164,8 +164,11 @@ export interface Project {
 export interface Skill {
   id: string;
   name: string;
-  description?: string;
-  prompt?: string;
+  enabled: boolean;
+  description: string;
+  fullPrompt?: string;
+  sourceFile?: string;
+  sourceOrder?: number;
   script?: string;
   createdAt: string;
   updatedAt: string;

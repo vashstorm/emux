@@ -78,6 +78,10 @@ export function createEmuxApi() {
       start: mockFn.mockResolvedValue({ ok: true, data: { sessionId: "sess1", conversationId: "conv1" } }),
       stop: mockFn.mockResolvedValue({ ok: true }),
       sendAudioChunk: mockFn.mockResolvedValue({ ok: true }),
+      sendText: mockFn.mockResolvedValue({ ok: true }),
+      sendMessage: mockFn.mockResolvedValue({ ok: true }),
+      openMicrophoneSettings: mockFn.mockResolvedValue({ ok: true, data: { opened: true } }),
+      requestMicrophoneAccess: mockFn.mockResolvedValue({ ok: true, data: { granted: true } }),
       onOutput: vi.fn(),
       offOutput: vi.fn(),
     },
@@ -163,6 +167,10 @@ export interface MockEmuxApi {
     start: ReturnType<typeof vi.fn>
     stop: ReturnType<typeof vi.fn>
     sendAudioChunk: ReturnType<typeof vi.fn>
+    sendText: ReturnType<typeof vi.fn>
+    sendMessage: ReturnType<typeof vi.fn>
+    openMicrophoneSettings: ReturnType<typeof vi.fn>
+    requestMicrophoneAccess: ReturnType<typeof vi.fn>
     onOutput: ReturnType<typeof vi.fn>
     offOutput: ReturnType<typeof vi.fn>
   }

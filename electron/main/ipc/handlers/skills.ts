@@ -14,7 +14,7 @@ export function createSkillHandlers(skillService: SkillService) {
       }
     },
 
-    create: async (payload: { name: string; description?: string; prompt?: string; script?: string }): Promise<IpcResult<Skill>> => {
+    create: async (payload: { id?: string; name: string; enabled?: boolean; description?: string; fullPrompt?: string; script?: string }): Promise<IpcResult<Skill>> => {
       try {
         const skill = skillService.create(payload);
         return { ok: true, data: skill };
@@ -37,7 +37,7 @@ export function createSkillHandlers(skillService: SkillService) {
       }
     },
 
-    update: async (payload: { id: string; name?: string; description?: string; prompt?: string; script?: string }): Promise<IpcResult<Skill>> => {
+    update: async (payload: { id: string; name?: string; enabled?: boolean; description?: string; fullPrompt?: string; sourceFile?: string; sourceOrder?: number; script?: string }): Promise<IpcResult<Skill>> => {
       try {
         const skill = skillService.update(payload.id, payload);
         return { ok: true, data: skill };

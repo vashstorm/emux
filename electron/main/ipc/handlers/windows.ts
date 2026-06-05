@@ -11,6 +11,8 @@ import type { WindowInfo, OperationResponse } from '../../../shared/types.js'
 import { ipcResultOk, ipcResultErr, type IpcResult } from '../../../shared/ipc.js'
 import log from 'electron-log/main'
 import { getStoredConnectionTargetName, getStoredConnectionType } from './connection-utils.js'
+import { AiUsageRepository } from '../../storage/ai-usage.js'
+import type { AiUsageEvent } from '../../storage/ai-usage.js'
 
 export function createWindowsHandlers(appState: AppState) {
   const tmuxAdapter = appState.tmuxAdapter
@@ -26,7 +28,8 @@ export function createWindowsHandlers(appState: AppState) {
         return ipcResultErr({ code: 'bad_request', message: 'Only local connections are supported in V1' })
       }
       const windows = await tmuxAdapter.listWindows(payload.session)
-      return ipcResultOk({ targetName: payload.targetName, session: payload.session, mode: 'local', data: windows })
+      const enrichedWindows = enrichWindowsWithAnalysis(windows, payload.targetName, payload.session)
+      return ipcResultOk({ targetName: payload.targetName, session: payload.session, mode: 'local', data: enrichedWindows })
     } catch (err) {
       log.error('Windows list error:', err)
       if (err instanceof TmuxError) {
@@ -97,6 +100,97 @@ export function createWindowsHandlers(appState: AppState) {
   function mapTmuxError(err: TmuxError): IpcResult<never> {
     const code: IpcErrorCode = err.code === 'not_found' ? 'not_found' : 'bad_request'
     return ipcResultErr({ code, message: err.message })
+  }
+
+  function enrichWindowsWithAnalysis(
+    windows: WindowInfo[],
+    targetName: string,
+    session: string
+  ): WindowInfo[] {
+    if (!appState.storage || !configStore) {
+      return windows
+    }
+
+    try {
+      const cacheTtlSec = configStore.snapshot().intelligence.cache_ttl_sec || 300
+      const cutoff = new Date(Date.now() - Math.max(1, cacheTtlSec) * 1000).toISOString()
+      const events = new AiUsageRepository(appState.storage).listWindowAnalysisEvents(
+        targetName,
+        session,
+        cutoff
+      )
+      const latestByWindow = new Map<number, AiUsageEvent>()
+
+      for (const event of events) {
+        if (event.window_number === null || latestByWindow.has(event.window_number)) {
+          continue
+        }
+        if (!isTmuxWindowAnalysisEvent(event)) {
+          continue
+        }
+        latestByWindow.set(event.window_number, event)
+      }
+
+      return windows.map((window) => {
+        const event = latestByWindow.get(window.Index)
+        if (!event) return window
+        const content = parseAnalysisContent(event)
+
+        return {
+          ...window,
+          IntelligenceApp: content.application,
+          IntelligenceStatus: content.status || event.status,
+          IntelligenceSummary: content.summary,
+          IntelligenceSource: 'tmux_analysis',
+          IntelligenceConfidence: event.status === 'success' ? 0.8 : 0,
+          IntelligenceStale: false,
+          IntelligenceUpdatedAt: event.created_at,
+          IntelligenceError: event.status === 'error' ? event.error_message || content.summary : undefined,
+        }
+      })
+    } catch (err) {
+      log.warn('Failed to enrich windows with Tmux Analysis:', err)
+      return windows
+    }
+  }
+
+  function isTmuxWindowAnalysisEvent(event: AiUsageEvent): boolean {
+    const parsed = parseJsonObject(event.response_json)
+    const operation = asString(parsed?.operation)
+    const content = isRecord(parsed?.content) ? parsed.content : null
+    return operation === 'tmux_window_analysis' || asString(content?.operation) === 'tmux_window_analysis'
+  }
+
+  function parseAnalysisContent(event: AiUsageEvent): {
+    application?: string
+    status?: string
+    summary?: string
+  } {
+    const parsed = parseJsonObject(event.response_json)
+    const content = isRecord(parsed?.content) ? parsed.content : parsed
+    return {
+      application: asString(content?.application),
+      status: asString(content?.status),
+      summary: asString(content?.summary) || event.error_message || undefined,
+    }
+  }
+
+  function parseJsonObject(value: string | null): Record<string, unknown> | null {
+    if (!value) return null
+    try {
+      const parsed = JSON.parse(value)
+      return isRecord(parsed) ? parsed : null
+    } catch {
+      return null
+    }
+  }
+
+  function isRecord(value: unknown): value is Record<string, unknown> {
+    return typeof value === 'object' && value !== null && !Array.isArray(value)
+  }
+
+  function asString(value: unknown): string | undefined {
+    return typeof value === 'string' && value.trim().length > 0 ? value : undefined
   }
 
   return {

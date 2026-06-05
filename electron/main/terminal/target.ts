@@ -1,7 +1,7 @@
 /**
  * Terminal Target Builder
  * Builds tmux target strings from session/window/pane components
- * Mirrors Rust AttachTarget behavior in session/mod.rs
+ * Defines attach targets for terminal sessions in the TypeScript Electron backend.
  */
 
 import { IpcError } from '../../shared/errors.js';

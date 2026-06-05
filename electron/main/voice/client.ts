@@ -4,11 +4,16 @@
  */
 
 import EventEmitter from "events";
+import log from "electron-log/main";
+import WebSocket from "ws";
 
 export interface DashScopeConfig {
   apiKey: string;
   endpoint: string;
   model: string;
+  voice?: string | null;
+  vadEnabled?: boolean;
+  vadThreshold?: number;
 }
 
 export interface DashScopeMessage {
@@ -45,6 +50,23 @@ export class DashScopeClient extends EventEmitter {
     super();
   }
 
+  private formatHandshakeError(errorMessage: string, url: string): string {
+    return [
+      "DashScope connection failed before it was established.",
+      "Check the DashScope API key and endpoint region in AI Assistant settings.",
+      `Details: ${errorMessage}`,
+      `URL: ${url}`,
+    ].join(" ");
+  }
+
+  private emitError(error: Error): void {
+    if (this.listenerCount("error") > 0) {
+      this.emit("error", error);
+    } else {
+      log.error(`[DashScopeClient] ${error.message}`);
+    }
+  }
+
   async connect(config: DashScopeConfig): Promise<void> {
     if (this.isConnected || this.isConnecting) {
       return;
@@ -57,10 +79,11 @@ export class DashScopeClient extends EventEmitter {
     return new Promise((resolve, reject) => {
       try {
         const url = this.buildWebSocketUrl(config);
-        this.ws = new WebSocket(url, [
-          "AliYun-Streaming-1.0",
-          "AliYun-Streaming-2.0",
-        ]);
+        this.ws = new WebSocket(url, {
+          headers: {
+            Authorization: `Bearer ${config.apiKey.trim()}`,
+          },
+        });
 
         this.ws.binaryType = "arraybuffer";
 
@@ -68,7 +91,7 @@ export class DashScopeClient extends EventEmitter {
           this.isConnecting = false;
           this.isConnected = true;
           this.reconnectAttempts = 0;
-          this.sendAuthMessage(config.apiKey);
+          this.sendSessionUpdate(config);
           this.flushMessageQueue();
           this.emit("open");
           resolve();
@@ -80,8 +103,13 @@ export class DashScopeClient extends EventEmitter {
 
         this.ws.onerror = (event) => {
           this.isConnecting = false;
-          const error = new Error("WebSocket error");
-          this.emit("error", error);
+          const errorMessage = (event as unknown as { message?: string }).message || "Unknown WebSocket error";
+          if (!this.isConnected) {
+            this.isIntentionalClose = true;
+          }
+          const error = new Error(this.formatHandshakeError(errorMessage, url));
+          log.error(`[DashScopeClient] WebSocket error details: ${errorMessage}, URL: ${url}. Check Authorization header and endpoint region.`);
+          this.emitError(error);
           reject(error);
         };
 
@@ -108,12 +136,27 @@ export class DashScopeClient extends EventEmitter {
     return url.toString();
   }
 
-  private sendAuthMessage(apiKey: string): void {
-    const authMessage: DashScopeMessage = {
-      type: "auth",
-      token: apiKey,
+  private sendSessionUpdate(config: DashScopeConfig): void {
+    const sessionUpdate: DashScopeMessage = {
+      type: "session.update",
+      session: {
+        modalities: ["text", "audio"],
+        voice: config.voice || "Cherry",
+        input_audio_format: "pcm",
+        output_audio_format: "pcm",
+        input_audio_transcription: {
+          model: "gummy-realtime-v1",
+        },
+        turn_detection: config.vadEnabled
+          ? {
+              type: "server_vad",
+              threshold: config.vadThreshold ?? 0.5,
+              silence_duration_ms: 800,
+            }
+          : null,
+      },
     };
-    this.send(authMessage);
+    this.send(sessionUpdate);
   }
 
   send(message: DashScopeMessage): void {
@@ -125,7 +168,8 @@ export class DashScopeClient extends EventEmitter {
     try {
       this.ws.send(JSON.stringify(message));
     } catch (err) {
-      this.emit("error", err);
+      const error = err instanceof Error ? err : new Error(String(err));
+      this.emitError(error);
     }
   }
 
@@ -135,8 +179,8 @@ export class DashScopeClient extends EventEmitter {
     }
 
     const message: DashScopeMessage = {
-      type: "audio",
-      data: Array.from(audioData),
+      type: "input_audio_buffer.append",
+      audio: Buffer.from(audioData).toString("base64"),
     };
     this.send(message);
   }
@@ -146,14 +190,35 @@ export class DashScopeClient extends EventEmitter {
       throw new Error("WebSocket not connected");
     }
 
-    const message: DashScopeMessage = {
-      type: "text",
-      content: text,
-    };
-    this.send(message);
+    this.send({
+      type: "conversation.item.create",
+      item: {
+        type: "message",
+        role: "user",
+        content: [
+          {
+            type: "input_text",
+            text,
+          },
+        ],
+      },
+    });
+    this.createResponse();
   }
 
-  private handleMessage(data: ArrayBuffer | string): void {
+  commitAudioBuffer(): void {
+    this.send({ type: "input_audio_buffer.commit" });
+  }
+
+  createResponse(): void {
+    this.send({ type: "response.create" });
+  }
+
+  cancelResponse(): void {
+    this.send({ type: "response.cancel" });
+  }
+
+  private handleMessage(data: WebSocket.RawData | ArrayBuffer | string): void {
     try {
       let parsed: DashScopeMessage;
 
@@ -162,6 +227,12 @@ export class DashScopeClient extends EventEmitter {
         const base64 = this.arrayBufferToBase64(uint8Array);
         this.emit("audio", { type: "audio", data: base64 } as DashScopeAudioChunk);
         return;
+      }
+
+      if (ArrayBuffer.isView(data)) {
+        data = Buffer.from(data.buffer, data.byteOffset, data.byteLength).toString("utf8");
+      } else if (Array.isArray(data)) {
+        data = Buffer.concat(data).toString("utf8");
       }
 
       parsed = JSON.parse(data);
@@ -179,12 +250,13 @@ export class DashScopeClient extends EventEmitter {
           text: parsed.text || parsed.content,
         });
       } else if (parsed.type === "error") {
-        this.emit("error", new Error(parsed.message as string || "Unknown error"));
+        this.emitError(new Error(parsed.message as string || "Unknown error"));
       }
 
       this.emit("message", parsed);
     } catch (err) {
-      this.emit("error", err);
+      const error = err instanceof Error ? err : new Error(String(err));
+      this.emitError(error);
     }
   }
 
@@ -212,7 +284,8 @@ export class DashScopeClient extends EventEmitter {
     setTimeout(() => {
       if (this.config && !this.isIntentionalClose) {
         this.connect(this.config).catch((err) => {
-          this.emit("error", err);
+          const error = err instanceof Error ? err : new Error(String(err));
+          this.emitError(error);
         });
       }
     }, delay);

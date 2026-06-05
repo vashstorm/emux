@@ -1,6 +1,6 @@
 /**
  * Default Config Values
- * Mirrors Rust default functions exactly
+ * Defaults for the TypeScript backend config.
  */
 
 import type { Config, ServerConfig, AuthConfig, TmuxConfig, UIConfig, IntelligenceConfig, LogsConfig, OmniConfig } from "./types.js";
@@ -221,7 +221,7 @@ export function defaultOmniConfig(): OmniConfig {
 }
 
 /**
- * Create a default Config (matches Rust Config::default())
+ * Create a default Config
  */
 export function defaultConfig(): Config {
   return {

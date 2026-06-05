@@ -6,10 +6,30 @@ import { getAppState } from './app-state.js'
 type CleanupFn = () => Promise<void> | void
 
 const cleanupHandlers: CleanupFn[] = []
+let cleanupPromise: Promise<void> | null = null
+const DEV_SHUTDOWN_MESSAGE = 'emux-dev-shutdown'
 
 export function registerCleanupHandler(handler: CleanupFn): void {
   cleanupHandlers.push(handler)
   log.info(`Registered cleanup handler (total: ${cleanupHandlers.length})`)
+}
+
+async function runCleanupHandlers(): Promise<void> {
+  if (!cleanupPromise) {
+    cleanupPromise = (async () => {
+      log.info(`Running ${cleanupHandlers.length} cleanup handlers...`)
+      for (const handler of cleanupHandlers) {
+        try {
+          await handler()
+        } catch (error) {
+          log.error('Cleanup handler error:', error)
+        }
+      }
+      log.info('All cleanup handlers completed')
+    })()
+  }
+
+  await cleanupPromise
 }
 
 export function setupGracefulShutdown(): void {
@@ -19,15 +39,7 @@ export function setupGracefulShutdown(): void {
     log.info('Before quit event received')
     event.preventDefault()
 
-    log.info(`Running ${cleanupHandlers.length} cleanup handlers...`)
-    for (const handler of cleanupHandlers) {
-      try {
-        await handler()
-      } catch (error) {
-        log.error('Cleanup handler error:', error)
-      }
-    }
-    log.info('All cleanup handlers completed')
+    await runCleanupHandlers()
 
     app.exit(0)
   })
@@ -44,6 +56,18 @@ export function setupGracefulShutdown(): void {
   process.on('SIGTERM', () => {
     log.info('Received SIGTERM')
     app.quit()
+  })
+
+  process.on('message', (message) => {
+    if (
+      typeof message === 'object' &&
+      message !== null &&
+      'type' in message &&
+      message.type === DEV_SHUTDOWN_MESSAGE
+    ) {
+      log.info('Received dev shutdown request')
+      app.quit()
+    }
   })
 
   log.info('Graceful shutdown handlers registered')

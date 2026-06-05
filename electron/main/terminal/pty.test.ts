@@ -30,6 +30,14 @@ vi.mock('node-pty', () => ({
 describe('pty.ts', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    vi.mocked(pty.spawn).mockImplementation(() => ({
+      onData: vi.fn(),
+      onExit: vi.fn(),
+      write: vi.fn(),
+      resize: vi.fn(),
+      kill: vi.fn(),
+      pid: 12345,
+    }) as unknown as ReturnType<typeof pty.spawn>);
   });
 
   describe('spawnPty', () => {
@@ -81,7 +89,16 @@ describe('pty.ts', () => {
 
   describe('spawnTmuxAttach', () => {
     it('should spawn pty with tmux attach-session args', () => {
-      expect(spawnTmuxAttach).toBeDefined();
+      spawnTmuxAttach('tmux', 'emux-terminal-1', { cols: 100, rows: 30 });
+
+      expect(pty.spawn).toHaveBeenCalledWith(
+        'tmux',
+        ['attach-session', '-f', 'active-pane', '-t', 'emux-terminal-1'],
+        expect.objectContaining({
+          cols: 100,
+          rows: 30,
+        })
+      );
     });
 
     it('should accept size parameter', () => {

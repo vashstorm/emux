@@ -10,6 +10,8 @@ const mockTmuxAdapter = {
   newSession: vi.fn(),
   killSession: vi.fn(),
   renameSession: vi.fn(),
+  listWindows: vi.fn(),
+  capturePane: vi.fn(),
 }
 
 const mockConfigStore = {
@@ -132,16 +134,16 @@ describe("Sessions Handlers", () => {
   })
 
   describe("sessions:analyze", () => {
-    it("should return not_implemented status", async () => {
+    it("should require storage", async () => {
       const handlers = createSessionsHandlers(appState)
       const result = await handlers["sessions:analyze"]({
         targetName: "local",
         session: "test-session",
       })
 
-      expect(result.ok).toBe(true)
-      expect(result.data.operation).toBe("analyze")
-      expect(result.data.status).toBe("not_implemented")
+      expect(result.ok).toBe(false)
+      expect(result.error.code).toBe("bad_request")
+      expect(result.error.message).toBe("Storage not initialized")
     })
   })
 })

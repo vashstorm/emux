@@ -77,6 +77,10 @@ export type IpcChannel =
   | "voice:start"
   | "voice:stop"
   | "voice:sendAudio"
+  | "voice:sendText"
+  | "voice:sendMessage"
+  | "voice:openMicrophoneSettings"
+  | "voice:requestMicrophoneAccess"
   | "voice:history"
   | "voice:history:clear"
   | "app:ready"
@@ -168,9 +172,25 @@ export type ProjectsSyncFromTmuxPayload = { id: string };
 export type ProjectsGenerateAiHtmlPayload = { id: string };
 
 export type SkillsListPayload = void;
-export type SkillsCreatePayload = { name: string; description?: string; prompt?: string; script?: string };
+export type SkillsCreatePayload = {
+  id?: string;
+  name: string;
+  enabled?: boolean;
+  description?: string;
+  fullPrompt?: string;
+  script?: string;
+};
 export type SkillsGetPayload = { id: string };
-export type SkillsUpdatePayload = { id: string; name?: string; description?: string; prompt?: string; script?: string };
+export type SkillsUpdatePayload = {
+  id: string;
+  name?: string;
+  enabled?: boolean;
+  description?: string;
+  fullPrompt?: string;
+  sourceFile?: string;
+  sourceOrder?: number;
+  script?: string;
+};
 export type SkillsDeletePayload = { id: string };
 
 export type LogsErrorsGetPayload = void;
@@ -183,6 +203,10 @@ export type LogsAiStatsCleanupPayload = void;
 export type VoiceStartPayload = void;
 export type VoiceStopPayload = void;
 export type VoiceSendAudioPayload = { data: number[] };
+export type VoiceSendTextPayload = { text: string };
+export type VoiceSendMessagePayload = { message: Record<string, unknown> };
+export type VoiceOpenMicrophoneSettingsPayload = void;
+export type VoiceRequestMicrophoneAccessPayload = void;
 export type VoiceHistoryPayload = { conversationId?: string; limit?: number };
 export type VoiceHistoryClearPayload = void;
 
@@ -259,6 +283,10 @@ export interface IpcHandlers {
   "voice:start": { payload: VoiceStartPayload; result: { sessionId: string; conversationId: string } };
   "voice:stop": { payload: VoiceStopPayload; result: void };
   "voice:sendAudio": { payload: VoiceSendAudioPayload; result: void };
+  "voice:sendText": { payload: VoiceSendTextPayload; result: void };
+  "voice:sendMessage": { payload: VoiceSendMessagePayload; result: void };
+  "voice:openMicrophoneSettings": { payload: VoiceOpenMicrophoneSettingsPayload; result: { opened: boolean } };
+  "voice:requestMicrophoneAccess": { payload: VoiceRequestMicrophoneAccessPayload; result: { granted: boolean | null } };
   "voice:history": { payload: VoiceHistoryPayload; result: VoiceHistoryResponse };
   "voice:history:clear": { payload: VoiceHistoryClearPayload; result: { data: OmniConversationMessage[] } };
 

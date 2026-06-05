@@ -1,0 +1,101 @@
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+
+const mocks = vi.hoisted(() => {
+  const appHandlers = new Map<string, (...args: unknown[]) => unknown>()
+  const app = {
+    on: vi.fn((event: string, handler: (...args: unknown[]) => unknown) => {
+      appHandlers.set(event, handler)
+      return app
+    }),
+    quit: vi.fn(),
+    exit: vi.fn(),
+  }
+  const log = {
+    info: vi.fn(),
+    error: vi.fn(),
+    transports: {
+      console: { level: 'debug' as string | false },
+      file: { level: 'info' as string | false },
+    },
+  }
+
+  return { app, appHandlers, log }
+})
+
+vi.mock('electron', () => ({
+  app: mocks.app,
+}))
+
+vi.mock('electron-log/main', () => ({
+  default: mocks.log,
+}))
+
+vi.mock('./terminal/ipc-handlers.js', () => ({
+  shutdownTerminalSessions: vi.fn(),
+}))
+
+vi.mock('./app-state.js', () => ({
+  getAppState: vi.fn(() => ({ storage: null })),
+}))
+
+describe('lifecycle', () => {
+  beforeEach(() => {
+    vi.resetModules()
+    vi.clearAllMocks()
+    mocks.appHandlers.clear()
+    mocks.log.transports.console.level = 'debug'
+  })
+
+  it('quits from SIGINT', async () => {
+    const signalHandlers = new Map<string | symbol, (...args: unknown[]) => void>()
+    const processOn = vi.spyOn(process, 'on').mockImplementation((event, handler) => {
+      signalHandlers.set(event, handler as (...args: unknown[]) => void)
+      return process
+    })
+
+    const { setupGracefulShutdown } = await import('./lifecycle.js')
+    setupGracefulShutdown()
+
+    signalHandlers.get('SIGINT')?.()
+
+    expect(mocks.app.quit).toHaveBeenCalledOnce()
+
+    processOn.mockRestore()
+  })
+
+  it('quits from dev shutdown message', async () => {
+    const processHandlers = new Map<string | symbol, (...args: unknown[]) => void>()
+    const processOn = vi.spyOn(process, 'on').mockImplementation((event, handler) => {
+      processHandlers.set(event, handler as (...args: unknown[]) => void)
+      return process
+    })
+
+    const { setupGracefulShutdown } = await import('./lifecycle.js')
+    setupGracefulShutdown()
+
+    processHandlers.get('message')?.({ type: 'emux-dev-shutdown' })
+
+    expect(mocks.app.quit).toHaveBeenCalledOnce()
+
+    processOn.mockRestore()
+  })
+
+  it('runs cleanup handlers before exiting on before-quit', async () => {
+    const processOn = vi.spyOn(process, 'on').mockImplementation(() => process)
+    const cleanup = vi.fn()
+    const preventDefault = vi.fn()
+
+    const { registerCleanupHandler, setupGracefulShutdown } = await import('./lifecycle.js')
+    registerCleanupHandler(cleanup)
+    setupGracefulShutdown()
+
+    const beforeQuit = mocks.appHandlers.get('before-quit')
+    await beforeQuit?.({ preventDefault })
+
+    expect(preventDefault).toHaveBeenCalledOnce()
+    expect(cleanup).toHaveBeenCalledOnce()
+    expect(mocks.app.exit).toHaveBeenCalledWith(0)
+
+    processOn.mockRestore()
+  })
+})

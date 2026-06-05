@@ -1,6 +1,10 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 
-vi.stubGlobal("WebSocket", vi.fn());
+const MockWebSocket = vi.hoisted(() => vi.fn());
+
+vi.mock("ws", () => ({
+  default: MockWebSocket,
+}));
 
 const createMockWebSocket = () => {
   const listeners: Record<string, ((...args: unknown[]) => void)[]> = {
@@ -40,7 +44,10 @@ describe("client.ts", () => {
 
   beforeEach(() => {
     mockWs = createMockWebSocket();
-    (WebSocket as ReturnType<typeof vi.fn>).mockImplementation(() => mockWs as unknown as WebSocket & { readyState: number; close: () => void; addEventListener: () => void; send: () => void; binaryType: string });
+    mockWs.OPEN = 1;
+    mockWs._setReadyState(1);
+    (MockWebSocket as ReturnType<typeof vi.fn> & { OPEN?: number }).OPEN = 1;
+    MockWebSocket.mockImplementation(() => mockWs);
   });
 
   afterEach(() => {
@@ -83,6 +90,105 @@ describe("client.ts", () => {
       client.on("test", callback);
       client.emit("test", "data");
       expect(callback).toHaveBeenCalledWith("data");
+    });
+
+    it("should reject websocket errors without requiring an error listener", async () => {
+      const { DashScopeClient } = await import("./client.js");
+      const client = new DashScopeClient();
+      const promise = client.connect({
+        apiKey: "test-key",
+        endpoint: "wss://dashscope.aliyuncs.com/api-ws/v1/realtime",
+        model: "qwen3.5-omni-flash-realtime",
+      });
+
+      expect(() => {
+        (mockWs as unknown as { onerror: (event: { message: string }) => void }).onerror({
+          message: "network failed",
+        });
+      }).not.toThrow();
+      await expect(promise).rejects.toThrow("network failed");
+    });
+
+    it("should not reconnect after initial handshake errors", async () => {
+      const setTimeoutSpy = vi.spyOn(globalThis, "setTimeout");
+      const { DashScopeClient } = await import("./client.js");
+      const client = new DashScopeClient();
+      const promise = client.connect({
+        apiKey: "test-key",
+        endpoint: "wss://dashscope.aliyuncs.com/api-ws/v1/realtime",
+        model: "qwen3.5-omni-flash-realtime",
+      });
+
+      (mockWs as unknown as { onerror: (event: { message: string }) => void }).onerror({
+        message: "Connection was closed before it was established.",
+      });
+      (mockWs as unknown as { onclose: (event: { code: number }) => void }).onclose({
+        code: 1006,
+      });
+
+      await expect(promise).rejects.toThrow("DashScope connection failed");
+      expect(setTimeoutSpy).not.toHaveBeenCalled();
+      setTimeoutSpy.mockRestore();
+    });
+
+    it("should authenticate during websocket handshake and configure realtime session", async () => {
+      const { DashScopeClient } = await import("./client.js");
+      const client = new DashScopeClient();
+      const promise = client.connect({
+        apiKey: "test-key",
+        endpoint: "wss://dashscope.aliyuncs.com/api-ws/v1/realtime",
+        model: "qwen3.5-omni-flash-realtime",
+        voice: "Cherry",
+        vadEnabled: true,
+        vadThreshold: 0.4,
+      });
+
+      (mockWs as unknown as { onopen: () => void }).onopen();
+      await promise;
+
+      expect(MockWebSocket).toHaveBeenCalledWith(
+        "wss://dashscope.aliyuncs.com/api-ws/v1/realtime?model=qwen3.5-omni-flash-realtime",
+        { headers: { Authorization: "Bearer test-key" } },
+      );
+      expect(mockWs.send).toHaveBeenCalledWith(
+        expect.stringContaining('"type":"session.update"'),
+      );
+      expect(mockWs.send).toHaveBeenCalledWith(
+        expect.stringContaining('"input_audio_transcription"'),
+      );
+    });
+
+    it("should send audio and typed text using DashScope realtime events", async () => {
+      const { DashScopeClient } = await import("./client.js");
+      const client = new DashScopeClient();
+      const promise = client.connect({
+        apiKey: "test-key",
+        endpoint: "wss://dashscope.aliyuncs.com/api-ws/v1/realtime",
+        model: "qwen3.5-omni-flash-realtime",
+      });
+      (mockWs as unknown as { onopen: () => void }).onopen();
+      await promise;
+      mockWs.send.mockClear();
+
+      client.sendAudio(new Uint8Array([1, 2, 3]));
+      client.sendText("show sessions");
+
+      expect(mockWs.send).toHaveBeenNthCalledWith(
+        1,
+        JSON.stringify({ type: "input_audio_buffer.append", audio: "AQID" }),
+      );
+      expect(mockWs.send).toHaveBeenNthCalledWith(
+        2,
+        expect.stringContaining('"type":"conversation.item.create"'),
+      );
+      expect(mockWs.send).toHaveBeenNthCalledWith(
+        2,
+        expect.stringContaining('"text":"show sessions"'),
+      );
+      expect(mockWs.send).toHaveBeenNthCalledWith(
+        3,
+        JSON.stringify({ type: "response.create" }),
+      );
     });
   });
 

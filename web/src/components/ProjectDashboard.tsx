@@ -163,6 +163,7 @@ export function ProjectDashboard() {
       await refreshProject()
     } catch (err) {
       setActionError(err instanceof ApiError ? err.message : "Failed to generate AI HTML")
+      await refreshProject()
     } finally {
       setActionLoading(null)
     }

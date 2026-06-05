@@ -2,6 +2,8 @@ import { describe, it, expect, beforeEach, vi } from "vitest"
 import { ProjectService } from "./projects.js"
 import type { ProjectRepository } from "../storage/projects.js"
 import type { TmuxAdapter } from "../tmux/adapter.js"
+import type { ConfigStore } from "../config/store.js"
+import type { AiUsageRepository } from "../storage/ai-usage.js"
 
 describe("ProjectService", () => {
   let mockProjectRepo: ProjectRepository
@@ -323,11 +325,101 @@ describe("ProjectService", () => {
   })
 
   describe("generateAiHtml", () => {
-    it("should return pending stub", () => {
-      const result = service.generateAiHtml("123")
+    it("should generate HTML and persist the AI result", async () => {
+      const project = {
+        id: "123",
+        name: "Test Project",
+        path: "/path",
+        description: "A test project",
+        session_name: "test-project",
+        status: "running",
+        workdir: "",
+        layout_json: '{"schemaVersion":1,"windows":[{"name":"main","number":0}]}',
+        details_json: "{}",
+        progress_json: "{}",
+        ai_html: "",
+        ai_status: "idle",
+        ai_error: "",
+        last_synced_at: null,
+        schema_version: 1,
+        created_at: "2024-01-01T00:00:00.000Z",
+        updated_at: "2024-01-01T00:00:00.000Z",
+      }
+      const mockConfigStore = {
+        snapshot: vi.fn(() => ({
+          intelligence: {
+            enabled: true,
+            active_provider: "test",
+            providers: [
+              {
+                name: "test",
+                provider: "openai",
+                model: "gpt-test",
+                api_key: "key",
+                base_url: "https://example.test/v1",
+              },
+            ],
+            provider: "",
+            model: "",
+            api_key: "",
+            base_url: "",
+            max_bytes: 20_000,
+            timeout_sec: 8,
+            min_session_interval_sec: 60,
+            max_concurrency: 1,
+            cache_ttl_sec: 300,
+          },
+        })),
+      } as unknown as ConfigStore
+      const mockUsageRepo = {
+        insert: vi.fn(),
+      } as unknown as AiUsageRepository
+      const fetchImpl = vi.fn().mockResolvedValue({
+        ok: true,
+        text: vi.fn().mockResolvedValue(
+          JSON.stringify({
+            choices: [{ message: { content: "<section><h2>Test Project</h2></section>" } }],
+            usage: { prompt_tokens: 10, completion_tokens: 20, total_tokens: 30 },
+          }),
+        ),
+      }) as unknown as typeof fetch
+
+      vi.mocked(mockProjectRepo.getById).mockReturnValue(project)
+      vi.mocked(mockProjectRepo.updateAiResult).mockImplementation(
+        (_id, aiHtml, aiStatus, aiError, current) => ({
+          ...current,
+          ai_html: aiHtml,
+          ai_status: aiStatus,
+          ai_error: aiError,
+        }),
+      )
+
+      const aiService = new ProjectService(
+        mockProjectRepo,
+        mockTmux,
+        mockConfigStore,
+        mockUsageRepo,
+        fetchImpl,
+      )
+
+      const result = await aiService.generateAiHtml("123")
 
       expect(result.operation).toBe("generateAiHtml")
-      expect(result.status).toBe("pending")
+      expect(result.status).toBe("success")
+      expect(mockProjectRepo.updateAiResult).toHaveBeenCalledWith(
+        "123",
+        "<section><h2>Test Project</h2></section>",
+        "completed",
+        "",
+        expect.any(Object),
+      )
+      expect(mockUsageRepo.insert).toHaveBeenCalledWith(
+        expect.objectContaining({
+          project_id: "123",
+          status: "success",
+          total_tokens: 30,
+        }),
+      )
     })
   })
 })

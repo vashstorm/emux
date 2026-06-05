@@ -7,6 +7,8 @@ const mockEmuxVoiceApi = () => {
     start: vi.fn().mockResolvedValue({ ok: true, data: { sessionId: "voice-session-1", conversationId: "conv-1" } }),
     stop: vi.fn().mockResolvedValue({ ok: true }),
     sendAudioChunk: vi.fn().mockResolvedValue({ ok: true }),
+    sendText: vi.fn().mockResolvedValue({ ok: true }),
+    sendMessage: vi.fn().mockResolvedValue({ ok: true }),
     onOutput: vi.fn((callback: (msg: unknown) => void) => {
       handlers.set("main", callback)
     }),
@@ -111,6 +113,67 @@ describe("OmniWebSocket", () => {
     expect(mockEmux.sendAudioChunk).toHaveBeenCalled()
   })
 
+  test("sends typed text via IPC", async () => {
+    const client = new OmniWebSocket({
+      token: "test-token",
+      onMessage: vi.fn(),
+    })
+    client.connect()
+
+    await mockEmux.start.mock.results[0]?.value
+
+    client.send({ type: "text_message", text: "show sessions" })
+
+    await vi.waitFor(() => {
+      expect(mockEmux.sendText).toHaveBeenCalledWith("show sessions")
+    })
+  })
+
+  test("sends structured non-audio messages via IPC", async () => {
+    const client = new OmniWebSocket({
+      token: "test-token",
+      onMessage: vi.fn(),
+    })
+    client.connect()
+
+    await mockEmux.start.mock.results[0]?.value
+
+    const message = {
+      type: "session_context" as const,
+      target: { targetName: "local", session: "main" },
+      connectionType: "local",
+    }
+    client.send(message)
+
+    await vi.waitFor(() => {
+      expect(mockEmux.sendMessage).toHaveBeenCalledWith(message)
+    })
+  })
+
+  test("flushes queued messages in order after connect", async () => {
+    const client = new OmniWebSocket({
+      token: "test-token",
+      onMessage: vi.fn(),
+    })
+
+    client.send({
+      type: "session_context",
+      target: { targetName: "local" },
+      connectionType: "local",
+    })
+    client.send({ type: "text_message", text: "show sessions" })
+    client.connect()
+
+    await vi.waitFor(() => {
+      expect(mockEmux.sendMessage).toHaveBeenCalledWith({
+        type: "session_context",
+        target: { targetName: "local" },
+        connectionType: "local",
+      })
+      expect(mockEmux.sendText).toHaveBeenCalledWith("show sessions")
+    })
+  })
+
   test("queues messages when not connected", () => {
     const client = new OmniWebSocket({
       token: "test-token",
@@ -184,6 +247,25 @@ describe("OmniWebSocket", () => {
 
     await mockEmux.start.mock.results[0]?.value
 
-    expect(onError).toHaveBeenCalled()
+    expect(onError).toHaveBeenCalledWith({ code: "unauthorized", message: "No API key" })
+  })
+
+  test("forwards realtime error events to onMessage and onError", async () => {
+    const onMessage = vi.fn()
+    const onError = vi.fn()
+    const client = new OmniWebSocket({
+      token: "test-token",
+      onMessage,
+      onError,
+    })
+    client.connect()
+
+    await mockEmux.start.mock.results[0]?.value
+
+    const errorEvent = { type: "error", code: "unauthorized", message: "Bad DashScope key" }
+    mockEmux._triggerOutput(errorEvent)
+
+    expect(onMessage).toHaveBeenCalledWith(errorEvent)
+    expect(onError).toHaveBeenCalledWith({ code: "unauthorized", message: "Bad DashScope key" })
   })
 })

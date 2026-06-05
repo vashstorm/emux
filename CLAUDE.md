@@ -1,4 +1,4 @@
-# AGENTS.md — Emux
+Emux
 
 ## Project
 
@@ -19,7 +19,7 @@ Native modules `node-pty` and `better-sqlite3` require compilation. Run `make el
 |---------|-------------|
 | `make` / `make build` | Installs web deps, builds frontend to `web/dist`, builds standalone server binary |
 | `make electron-dev` | Installs deps, builds renderer, starts Electron dev mode via `electron-vite dev` |
-| `make electron-build` | Installs deps, builds renderer + main + preload via `electron-vite`, packages via `electron-builder --mac` → `dist-electron/mac-arm64/Emux.app` |
+Emux
 | `make electron-test` | Rebuilds native modules for system Node, runs vitest unit tests |
 | `make typecheck` | Runs `tsc --noEmit` in `web/` |
 | `make e2e` | **Builds first**, then runs Playwright browser E2E tests against standalone server |
@@ -50,7 +50,7 @@ Exposes a secure IPC bridge to the renderer via `contextBridge`. Only whiteliste
 Vite 7 + React 18 + TypeScript (strict). Entry: `web/src/main.tsx`.
 
 - State: Single React Context (`AppContext` in `state/store.tsx`) — no Redux/Zustand.
-- API: `api/client.ts` wraps `fetch` with Bearer auth from `sessionStorage("emux-auth-token")`.
+emux
 - WebSocket: `api/websocket.ts` (`TerminalWebSocket` class) with write queue, auto-reconnect (3 attempts, linear backoff).
 - Terminal: `components/Terminal.tsx` integrates xterm.js (`@xterm/xterm`) with `FitAddon` + `WebLinksAddon`. Only the active pane mounts a Terminal instance.
 - Components: 16 `.tsx` files in `components/`. Key ones: `Sidebar`, `MainPanel`, `WindowTabs`, `PaneCanvas`, `Terminal`, `SettingsPanel`.
@@ -79,9 +79,9 @@ Frontend static files are built to `web/dist` and packaged into the Electron app
 ### E2E Tests (Playwright — Browser)
 
 - **Requires tmux installed.** Playwright auto-spawns a detached tmux session for each run.
-- **Build first**: `make e2e` runs `make build` before Playwright. `./bin/emux` must exist and be fresh.
-- Playwright config (`playwright.config.ts` at repo root) auto-creates a temp `config.jsonc` and a tmux session `emux-playwright-{pid}`.
-- **Auth injection required**: Every test must set `sessionStorage.setItem("emux-auth-token", "playwright-token")` via `page.addInitScript()`.
+emux
+emux
+emux
 - `session-random-switch.spec.ts` creates 3 extra tmux sessions and uses a seeded PRNG (seed 42) for deterministic random switching.
 - `reuseExistingServer: !process.env.CI` — non-CI envs reuse an already-running server. Set `CI=true` for a fresh server.
 - Playwright import path in tests: `../../web/node_modules/@playwright/test/index.js` (relative, not package name).
@@ -115,7 +115,7 @@ Example: `config.example.jsonc`.
 
 ## Gotchas
 
-- `make e2e` will fail if `./bin/emux` is stale. Always build first.
+emux
 - E2E tests manipulate real tmux sessions. Do not run E2E while using tmux for other work.
 - Frontend must be built before Electron packaging so `web/dist` exists.
 - Playwright generates artifacts in `test-results/` (ignored by git).

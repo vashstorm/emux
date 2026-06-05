@@ -1,7 +1,7 @@
 /**
  * Voice WebSocket message types for Qwen3.5-Omni Realtime Voice integration.
  *
- * These types mirror the Rust protocol types in crates/emux-core/src/protocol/mod.rs.
+ * These types mirror the Electron main-process voice protocol.
  * All message types use discriminated unions with a `type` field for type-safe parsing.
  */
 

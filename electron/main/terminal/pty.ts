@@ -1,7 +1,7 @@
 /**
  * PTY Factory
  * Spawns node-pty processes for tmux terminal sessions
- * Mirrors Rust spawn_terminal_process in session/mod.rs
+ * Spawns terminal processes for the TypeScript Electron backend.
  */
 
 import * as pty from 'node-pty';
@@ -87,13 +87,10 @@ export function spawnPty(
 
 export function spawnTmuxAttach(
   tmuxPath: string,
-  targetName: string,
   target: string,
   size: WindowSize
 ): PtyInstance {
   const args = [
-    '-L',
-    targetName,
     'attach-session',
     '-f',
     'active-pane',

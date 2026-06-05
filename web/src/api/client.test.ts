@@ -51,7 +51,7 @@ const mockEmux = () => {
       errors: { get: vi.fn(), clear: vi.fn() },
       ai: { get: vi.fn(), clear: vi.fn(), stats: vi.fn(), statsCleanup: vi.fn() },
     },
-    voice: { history: vi.fn(), historyClear: vi.fn(), start: vi.fn(), stop: vi.fn(), sendAudioChunk: vi.fn(), onOutput: vi.fn(), offOutput: vi.fn() },
+    voice: { history: vi.fn(), historyClear: vi.fn(), start: vi.fn(), stop: vi.fn(), sendAudioChunk: vi.fn(), sendText: vi.fn(), sendMessage: vi.fn(), openMicrophoneSettings: vi.fn(), requestMicrophoneAccess: vi.fn(), onOutput: vi.fn(), offOutput: vi.fn() },
     terminal: { attach: vi.fn(), input: vi.fn(), resize: vi.fn(), close: vi.fn(), onOutput: vi.fn(), offOutput: vi.fn() },
     app: { ready: vi.fn(), quit: vi.fn(), getVersion: vi.fn() },
   } as unknown as typeof window.emux
@@ -166,7 +166,7 @@ describe("api client", () => {
     expect(result.data[0]!.Name).toBe("editor")
   })
 
-  test("listWindows normalizes Rust camelCase fields", async () => {
+  test("listWindows normalizes Electron IPC camelCase fields", async () => {
     vi.mocked(window.emux!.windows.list).mockResolvedValue({
       ok: true,
       data: {
@@ -212,7 +212,7 @@ describe("api client", () => {
     expect(result.data[0]!.Title).toBe("shell")
   })
 
-  test("listPanes normalizes Rust camelCase fields", async () => {
+  test("listPanes normalizes Electron IPC camelCase fields", async () => {
     vi.mocked(window.emux!.panes.list).mockResolvedValue({
       ok: true,
       data: {
@@ -516,7 +516,7 @@ describe("api client", () => {
       data: {
         enabled: true,
         path: "/tmp/emux-error.log",
-        lines: ["line1", "line2"],
+        lines: ["ERROR line1", "ERROR line2"],
         truncated: true,
         maxLines: 1000,
       },
@@ -541,6 +541,38 @@ describe("api client", () => {
     expect(result.enabled).toBe(false)
     expect(result.path).toBeNull()
     expect(result.lines).toEqual([])
+  })
+
+  test("fetchErrorLogs filters out non-ERROR level lines but retains subsequent unparsed lines", async () => {
+    vi.mocked(window.emux!.logs.errors.get).mockResolvedValue({
+      ok: true,
+      data: {
+        enabled: true,
+        path: "/tmp/emux-error.log",
+        lines: [
+          "2026-06-04T06:00:09.958865Z  INFO starting emux version=\"dev\"",
+          "2026-06-04T06:01:00.123456Z ERROR emux_server: failed to bind to 127.0.0.1:7331",
+          "  Error: Address already in use",
+          "    at listen (net.js:12)",
+          "[2026-06-05 14:14:42.123] [info] Emux Electron starting...",
+          "ERROR test line",
+          "[2026-06-05 14:14:43.000] [error] DB failure",
+          "  db locked",
+          "WARN some warning"
+        ],
+        truncated: false,
+        maxLines: 1000,
+      },
+    } as any)
+    const result = await fetchErrorLogs()
+    expect(result.lines).toEqual([
+      "2026-06-04T06:01:00.123456Z ERROR emux_server: failed to bind to 127.0.0.1:7331",
+      "  Error: Address already in use",
+      "    at listen (net.js:12)",
+      "ERROR test line",
+      "[2026-06-05 14:14:43.000] [error] DB failure",
+      "  db locked"
+    ])
   })
 
   describe("projects", () => {

@@ -1,6 +1,6 @@
 /**
  * Config Validation Functions
- * Mirrors Rust validation logic: validate_auth, validate_path, validate_omni
+ * Validates TypeScript backend config: validate_auth, validate_path, validate_omni
  */
 
 import type { Config } from "./types.js";
@@ -33,7 +33,7 @@ import {
 } from "./defaults.js";
 
 /**
- * ConfigError types - mirrors Rust ConfigError enum
+ * ConfigError types for config load/update failures
  */
 export class ConfigError extends Error {
   constructor(
@@ -334,7 +334,7 @@ function isPrivateIp(ip: { version: 4 | 6; octets: number[] }): boolean {
 }
 
 /**
- * Normalize config (mirrors Rust Config::normalize())
+ * Normalize config
  * Applies defaults and fixes for missing/invalid values
  */
 export function normalizeConfig(config: Config): Config {

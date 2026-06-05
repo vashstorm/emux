@@ -36,11 +36,9 @@ export function createMainWindow(): BrowserWindow {
     if (devServerUrl) {
       log.info(`Loading dev server: ${devServerUrl}`)
       mainWindow.loadURL(devServerUrl)
-      mainWindow.webContents.openDevTools()
     } else {
       log.warn('VITE_DEV_SERVER_URL not set, falling back to localhost:5173')
       mainWindow.loadURL('http://localhost:5173')
-      mainWindow.webContents.openDevTools()
     }
   } else {
     const prodPath = join(__dirname, '../../web/dist/index.html')
@@ -54,6 +52,16 @@ export function createMainWindow(): BrowserWindow {
 
   mainWindow.webContents.on('render-process-gone', (_event, details) => {
     log.error(`Renderer process gone, reason: ${details.reason}`)
+  })
+
+  mainWindow.webContents.session.setPermissionRequestHandler((_webContents, permission, callback, details) => {
+    const mediaTypes = (details as { mediaTypes?: string[] }).mediaTypes
+    if (permission === 'media' && mediaTypes?.includes('audio')) {
+      callback(true)
+      return
+    }
+
+    callback(false)
   })
 
   log.info('Main window created with security hardening')

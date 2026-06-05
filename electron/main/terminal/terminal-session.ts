@@ -1,7 +1,7 @@
 /**
  * Terminal Session
  * Wraps node-pty process with event handlers for data/exit
- * Mirrors Rust Session behavior in session/mod.rs
+ * Implements terminal session behavior for the TypeScript Electron backend.
  */
 
 import type { TerminalServerMessage } from '../../shared/ipc.js';

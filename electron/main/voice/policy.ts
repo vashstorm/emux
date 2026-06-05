@@ -24,7 +24,7 @@ let pendingConfirmAction: PendingConfirmAction | null = null;
 
 export function checkVoicePolicy(
   omni: OmniConfig,
-  operation: "start" | "sendAudio" | "stop"
+  operation: "start" | "sendAudio" | "sendText" | "sendMessage" | "stop"
 ): VoicePolicyCheckResult {
   if (!omni.enabled) {
     return {

@@ -263,8 +263,8 @@ async function resolveConfigPath(requestedPath?: string): Promise<string | null>
 
 /**
  * Convert camelCase config keys to snake_case to match Config type.
- * Config files are authored in camelCase for consistency with frontend,
- * but the internal Config type mirrors Rust and uses snake_case.
+ * Config files may be authored in camelCase for consistency with frontend,
+ * while the Electron backend keeps the persisted config shape in snake_case.
  */
 function convertCamelToSnakeConfig(obj: unknown): Partial<Config> {
   if (typeof obj !== "object" || obj === null) {
@@ -534,7 +534,7 @@ function createConfigResponse(original: Config, _sanitized: Config): ConfigRespo
 }
 
 /**
- * Preserve secret fields when updating (mirrors Rust preserve_secret_fields)
+ * Preserve secret fields when updating.
  */
 export function preserveSecretFields(current: Config, payload: Config): void {
   // Preserve auth token if payload token is empty

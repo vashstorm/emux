@@ -5,7 +5,7 @@
 
 import type { ConfigStore } from "../config/store.js";
 import type { OmniConfig } from "../config/types.js";
-import { DashScopeClient, type DashScopeConfig } from "./client.js";
+import { DashScopeClient, type DashScopeConfig, type DashScopeMessage } from "./client.js";
 import {
   checkVoicePolicy,
   checkDestructiveActionConfirmation,
@@ -58,6 +58,91 @@ export class VoiceExecutor extends EventEmitter {
     voiceAuditLogger.configure(config.omni.audit_log_path, config.omni.enabled);
   }
 
+  private emitError(error: Error): void {
+    if (this.listenerCount("error") > 0) {
+      this.emit("error", error);
+    }
+  }
+
+  private emitOutput(event: Record<string, unknown>): void {
+    this.emit("output", event);
+  }
+
+  private normalizeDashScopeMessage(message: DashScopeMessage): Record<string, unknown> | null {
+    switch (message.type) {
+      case "session.created":
+      case "session.updated":
+        return { type: "connected" };
+      case "conversation.item.input_audio_transcription.completed": {
+        const text = typeof message.transcript === "string" ? message.transcript : "";
+        return text ? { type: "transcript_done", text } : null;
+      }
+      case "response.text.delta":
+      case "response.audio_transcript.delta": {
+        const text = typeof message.delta === "string" ? message.delta : "";
+        return text ? { type: "assistant_delta", text } : null;
+      }
+      case "response.text.done":
+      case "response.audio_transcript.done": {
+        const text =
+          typeof message.text === "string"
+            ? message.text
+            : typeof message.transcript === "string"
+              ? message.transcript
+              : "";
+        return text ? { type: "assistant_message", text } : null;
+      }
+      case "response.audio.delta": {
+        const pcm16Base64 = typeof message.delta === "string" ? message.delta : "";
+        return pcm16Base64 ? { type: "audio_delta", pcm16Base64, sampleRate: 24000 } : null;
+      }
+      case "response.done": {
+        const response = message.response;
+        const usage =
+          response && typeof response === "object" && !Array.isArray(response)
+            ? (response as Record<string, unknown>).usage
+            : message.usage;
+        if (!usage || typeof usage !== "object" || Array.isArray(usage)) {
+          return null;
+        }
+        const usageRecord = usage as Record<string, unknown>;
+        const inputTokens = Number(usageRecord.input_tokens ?? 0);
+        const outputTokens = Number(usageRecord.output_tokens ?? 0);
+        const totalTokens = Number(usageRecord.total_tokens ?? inputTokens + outputTokens);
+        return {
+          type: "token_usage",
+          usage: {
+            inputTokens: Number.isFinite(inputTokens) ? inputTokens : 0,
+            outputTokens: Number.isFinite(outputTokens) ? outputTokens : 0,
+            totalTokens: Number.isFinite(totalTokens) ? totalTokens : 0,
+          },
+        };
+      }
+      case "error": {
+        const error = message.error;
+        const errorRecord =
+          error && typeof error === "object" && !Array.isArray(error)
+            ? (error as Record<string, unknown>)
+            : {};
+        const code =
+          typeof errorRecord.code === "string"
+            ? errorRecord.code
+            : typeof message.code === "string"
+              ? message.code
+              : "dashscope_error";
+        const errorMessage =
+          typeof errorRecord.message === "string"
+            ? errorRecord.message
+            : typeof message.message === "string"
+              ? message.message
+              : "DashScope realtime error";
+        return { type: "error", code, message: errorMessage };
+      }
+      default:
+        return null;
+    }
+  }
+
   async startSession(): Promise<{ sessionId: string; conversationId: string }> {
     if (!this.configStore) {
       throw new Error("VoiceExecutor not configured - call configure() first");
@@ -81,17 +166,26 @@ export class VoiceExecutor extends EventEmitter {
       throw new Error("DashScope API key not configured");
     }
 
+    const endpoint = omni.endpoint;
+    if (!endpoint || endpoint.trim() === "") {
+      throw new Error("DashScope endpoint not configured");
+    }
+
+    if (!endpoint.startsWith("wss://")) {
+      throw new Error("DashScope endpoint must use wss:// protocol");
+    }
+
     const sessionId = randomHex(16);
     const conversationId = randomHex(16);
 
     this.client = new DashScopeClient();
 
     this.client.on("audio", (data: { type: "audio"; data: string }) => {
-      this.emit("audio", data);
+      this.emitOutput({ type: "audio_delta", pcm16Base64: data.data, sampleRate: 24000 });
     });
 
     this.client.on("transcript", (data: { type: "transcript"; text: string }) => {
-      this.emit("transcript", data);
+      this.emitOutput({ type: "assistant_message", text: data.text });
       voiceHistoryService.addMessage(
         conversationId,
         "assistant",
@@ -100,10 +194,35 @@ export class VoiceExecutor extends EventEmitter {
       );
     });
 
+    this.client.on("message", (message: DashScopeMessage) => {
+      const output = this.normalizeDashScopeMessage(message);
+      if (!output) {
+        return;
+      }
+      this.emitOutput(output);
+
+      if (output.type === "transcript_done" && typeof output.text === "string") {
+        voiceHistoryService.addMessage(
+          conversationId,
+          "user",
+          "transcript",
+          output.text
+        );
+      }
+      if (output.type === "assistant_message" && typeof output.text === "string") {
+        voiceHistoryService.addMessage(
+          conversationId,
+          "assistant",
+          "assistant_text",
+          output.text
+        );
+      }
+    });
+
     this.client.on("error", (error: Error) => {
       log.error(`[VoiceExecutor] WebSocket error: ${error.message}`);
       voiceAuditLogger.logApiError(sessionId, conversationId, error.message);
-      this.emit("error", error);
+      this.emitError(error);
     });
 
     this.client.on("close", () => {
@@ -117,6 +236,9 @@ export class VoiceExecutor extends EventEmitter {
         apiKey,
         endpoint: omni.endpoint,
         model: omni.model,
+        voice: omni.voice,
+        vadEnabled: omni.vad_enabled,
+        vadThreshold: omni.vad_threshold,
       };
 
       await this.client.connect(dashscopeConfig);
@@ -134,8 +256,10 @@ export class VoiceExecutor extends EventEmitter {
       log.info(`[VoiceExecutor] Session started: ${sessionId}`);
     } catch (err) {
       const error = err as Error;
-      voiceAuditLogger.logSessionError(sessionId, conversationId, error.message);
-      this.client.close();
+      if (sessionId && conversationId) {
+        voiceAuditLogger.logSessionError(sessionId, conversationId, error.message);
+      }
+      this.client?.close();
       this.client = null;
       throw err;
     }
@@ -208,6 +332,14 @@ export class VoiceExecutor extends EventEmitter {
       };
     }
 
+    const config = this.configStore?.snapshot();
+    if (config) {
+      const policyResult = checkVoicePolicy(config.omni, "sendText");
+      if (!policyResult.allowed) {
+        return policyResult;
+      }
+    }
+
     try {
       this.client.sendText(text);
 
@@ -221,6 +353,54 @@ export class VoiceExecutor extends EventEmitter {
       throw err;
     }
 
+    return { allowed: true };
+  }
+
+  sendMessage(message: DashScopeMessage): VoicePolicyCheckResult {
+    if (!this.currentSession?.isActive || !this.client) {
+      return {
+        allowed: false,
+        code: "bad_request",
+        message: "No active session",
+      };
+    }
+
+    const config = this.configStore?.snapshot();
+    if (config) {
+      const policyResult = checkVoicePolicy(config.omni, "sendMessage");
+      if (!policyResult.allowed) {
+        return policyResult;
+      }
+    }
+
+    switch (message.type) {
+      case "stop_listening":
+      case "start_listening":
+        break;
+      case "stop_response":
+        this.client.cancelResponse();
+        break;
+      case "session_context":
+        this.client.send({
+          type: "conversation.item.create",
+          item: {
+            type: "message",
+            role: "user",
+            content: [
+              {
+                type: "input_text",
+                text: `Current Emux context: ${JSON.stringify(message)}`,
+              },
+            ],
+          },
+        });
+        break;
+      case "confirm_action":
+      case "cancel_action":
+        break;
+      default:
+        this.client.send(message);
+    }
     return { allowed: true };
   }
 

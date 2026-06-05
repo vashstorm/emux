@@ -260,7 +260,7 @@ export function SettingsPanel() {
   } = useAppState()
   const [config, setConfig] = useState<AppConfig | null>(null)
   const [formState, setFormState] = useState<SettingsFormState | null>(null)
-  const [isLoading, setIsLoading] = useState(false)
+  const [isLoading, setIsLoading] = useState(true)
   const [isSaving, setIsSaving] = useState(false)
   const [activeTab, setActiveTab] = useState<SettingsTabKey>("general")
   const [expandedSkillGroups, setExpandedSkillGroups] = useState<Record<string, boolean>>({
@@ -1244,6 +1244,7 @@ export function SettingsPanel() {
         onClose={handleCancel}
         maxWidth="md"
         fullWidth
+        disableScrollLock
         data-testid="settings-panel"
         slotProps={{
           paper: {

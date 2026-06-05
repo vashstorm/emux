@@ -215,7 +215,9 @@
   background: var(--color-panel);
   color: var(--color-text-muted);
   font-size: var(--font-size-2xs);
-  text-transform: capitalize;
+  text-transform: uppercase;
+  letter-spacing: var(--letter-spacing-wide);
+  font-weight: var(--font-weight-semibold);
 }
 
 .voice-token-meter-container {
@@ -242,6 +244,7 @@
   font-family: var(--font-stack);
   font-size: var(--font-size-2xs);
   font-weight: var(--font-weight-medium);
+  font-variant-numeric: tabular-nums;
   line-height: 1;
   white-space: nowrap;
   cursor: pointer;
@@ -367,7 +370,7 @@
 .voice-token-popover-header .popover-title {
   color: var(--color-text);
   font-size: var(--font-size-xs);
-  font-weight: var(--font-weight-semibold);
+  font-weight: var(--font-weight-bold);
   letter-spacing: var(--letter-spacing-tight);
 }
 
@@ -379,7 +382,9 @@
   color: var(--color-danger);
   font-family: var(--font-stack);
   font-size: var(--font-size-2xs);
-  font-weight: var(--font-weight-semibold);
+  font-weight: var(--font-weight-bold);
+  text-transform: uppercase;
+  letter-spacing: var(--letter-spacing-wide);
   cursor: pointer;
   transition:
     background var(--transition-fast),
@@ -465,6 +470,7 @@
   border-collapse: collapse;
   font-family: var(--font-stack);
   font-size: var(--font-size-2xs);
+  font-variant-numeric: tabular-nums;
 }
 
 .voice-token-table th,
@@ -571,8 +577,8 @@
   border-radius: var(--radius-md);
   background: var(--color-surface);
   color: var(--color-text);
-  font-size: var(--font-size-xs);
-  line-height: var(--line-height-relaxed);
+  font-size: var(--font-size-sm);
+  line-height: var(--line-height-normal);
   overflow-wrap: anywhere;
   transition: all var(--transition-fast);
 }
@@ -613,7 +619,7 @@
   margin-bottom: var(--spacing-xs);
   color: var(--color-text);
   font-size: var(--font-size-sm);
-  font-weight: var(--font-weight-semibold);
+  font-weight: var(--font-weight-bold);
 }
 
 .voice-empty-copy {
@@ -634,6 +640,7 @@
   margin-bottom: var(--spacing-sm);
   color: var(--color-text);
   font-size: var(--font-size-xs);
+  line-height: var(--line-height-relaxed);
 }
 
 .voice-confirmation-actions {

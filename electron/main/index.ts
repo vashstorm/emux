@@ -57,7 +57,12 @@ app.whenReady().then(async () => {
     setStorage(dbConnection)
     log.info('Database opened')
 
-    const projectService = new ProjectService(new ProjectRepository(dbConnection), tmuxAdapter)
+    const projectService = new ProjectService(
+      new ProjectRepository(dbConnection),
+      tmuxAdapter,
+      configStore,
+      new AiUsageRepository(dbConnection)
+    )
     const skillService = new SkillService(configStore.getPath())
     const logService = new LogService(new AiLogRepository(dbConnection))
     const aiStatsService = new AiStatsService(new AiUsageRepository(dbConnection))

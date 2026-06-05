@@ -19,7 +19,7 @@ import CloseIcon from "@mui/icons-material/Close"
 import AddIcon from "@mui/icons-material/Add"
 import SendIcon from "@mui/icons-material/Send"
 import { getAuthToken, getRuntimeFlags } from "../api/runtime.js"
-import { OmniWebSocket } from "../api/voiceClient.js"
+import { OmniWebSocket, type OmniClientError } from "../api/voiceClient.js"
 import { AudioPipeline } from "../api/audioPipeline.js"
 import type { OmniServerEvent, VoiceSessionContextMessage } from "../api/voiceTypes.js"
 import {
@@ -242,6 +242,42 @@ function findProject(projects: Project[], params: VoiceIntentParams): Project | 
 
 function emitSidebarNavigation(route: string): void {
   window.dispatchEvent(new CustomEvent("emux:navigate-sidebar", { detail: { route } }))
+}
+
+function isDashScopeSettingsError(error: OmniClientError): boolean {
+  return (
+    error.code === "unauthorized" ||
+    /DashScope|API key|Authorization|endpoint region|connection failed/i.test(error.message)
+  )
+}
+
+function voiceErrorMessage(error: OmniClientError): string {
+  if (isDashScopeSettingsError(error)) {
+    return error.message
+  }
+  return error.message || "Connection failed"
+}
+
+async function openMicrophonePermissions(): Promise<void> {
+  try {
+    await window.emux?.voice.openMicrophoneSettings?.()
+  } catch {
+    void 0
+  }
+}
+
+async function requestMicrophoneAccess(): Promise<boolean | null> {
+  try {
+    const result = (await window.emux?.voice.requestMicrophoneAccess?.()) as
+      | { ok: boolean; data?: { granted: boolean | null } }
+      | undefined
+    if (!result?.ok) {
+      return null
+    }
+    return result.data?.granted ?? null
+  } catch {
+    return null
+  }
 }
 
 export function AiAssistant() {
@@ -873,16 +909,21 @@ export function AiAssistant() {
         wsConnectingRef.current = false
         setWsConnecting(false)
         setMicCapturing(false)
-        if (omniStatusRef.current !== "disabled") {
+        if (omniStatusRef.current !== "disabled" && omniStatusRef.current !== "error") {
           setOmniStatus("idle")
         }
         wsRef.current = null
       },
-      onError: () => {
+      onError: (error) => {
+        const message = voiceErrorMessage(error)
         wsConnectingRef.current = false
         setWsConnecting(false)
-        setOmniError("Connection failed")
+        setMicCapturing(false)
+        pipelineRef.current?.stopCapture()
+        omniStatusRef.current = "error"
+        setOmniError(message)
         setOmniStatus("error")
+        ws.close()
       },
     })
 
@@ -901,12 +942,30 @@ export function AiAssistant() {
   const startListening = useCallback(async () => {
     if (micDisabled) return
     if (!micAvailable) {
-      setOmniError("Microphone is unavailable in this browser")
+      const granted = getRuntimeFlags().isElectron ? await requestMicrophoneAccess() : null
+      setOmniError(
+        getRuntimeFlags().isElectron
+          ? "Microphone is unavailable. Open macOS System Settings and allow Emux to use the microphone."
+          : "Microphone is unavailable in this browser",
+      )
       setOmniStatus("error")
+      if (getRuntimeFlags().isElectron && granted !== true) {
+        void openMicrophonePermissions()
+      }
       return
     }
 
-    connectVoice()
+    if (getRuntimeFlags().isElectron) {
+      const granted = await requestMicrophoneAccess()
+      if (granted === false) {
+        setOmniError(
+          "Microphone access denied. Open macOS System Settings and allow Emux to use the microphone.",
+        )
+        setOmniStatus("error")
+        void openMicrophonePermissions()
+        return
+      }
+    }
 
     if (!pipelineRef.current) {
       pipelineRef.current = createAudioPipeline()
@@ -938,10 +997,19 @@ export function AiAssistant() {
       setOmniTranscript("")
       clearAssistantDraft()
       setOmniError(null)
+      connectVoice()
     } catch {
       setMicCapturing(false)
-      setOmniError("Microphone access denied")
+      const granted = getRuntimeFlags().isElectron ? await requestMicrophoneAccess() : null
+      setOmniError(
+        getRuntimeFlags().isElectron
+          ? "Microphone access denied. Open macOS System Settings and allow Emux to use the microphone."
+          : "Microphone access denied",
+      )
       setOmniStatus("error")
+      if (getRuntimeFlags().isElectron && granted !== true) {
+        void openMicrophonePermissions()
+      }
     }
   }, [
     clearAssistantDraft,

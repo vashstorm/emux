@@ -26,55 +26,14 @@ import CheckCircleIcon from "@mui/icons-material/CheckCircle"
 import { clearErrorLogs, fetchErrorLogs } from "../api/client.js"
 import { ApiError, getErrorMessage } from "../api/errors.js"
 import { useAppState } from "../state/store.js"
+import { groupLogLines, type LogGroup } from "../api/log-parser.js"
+
 
 const ERROR_LOGS_FONT_SIZE = {
   title: "var(--font-size-lg)",
   subtitle: "var(--font-size-sm)",
   body: "var(--font-size-sm)",
   code: "var(--font-size-xs)",
-}
-
-interface ParsedLog {
-  raw: string
-  timestamp?: string
-  level?: "ERROR" | "WARN" | "INFO" | "DEBUG" | "TRACE"
-  target?: string
-  message: string
-  isParsed: boolean
-}
-
-function parseLogLine(line: string): ParsedLog {
-  // Pattern for standard tracing logs: e.g. 2026-05-31T06:46:12.345678Z ERROR emux_server: failed to bind to 127.0.0.1:7331
-  const strictMatch = line.match(
-    /^(\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?Z)\s+(ERROR|WARN|INFO|DEBUG|TRACE)\s+([a-zA-Z0-9_::\-]+):\s+(.*)$/,
-  )
-  if (strictMatch && strictMatch[1] && strictMatch[2] && strictMatch[3] && strictMatch[4]) {
-    return {
-      raw: line,
-      timestamp: strictMatch[1],
-      level: strictMatch[2] as ParsedLog["level"],
-      target: strictMatch[3],
-      message: strictMatch[4],
-      isParsed: true,
-    }
-  }
-
-  // Pattern for simplified logs: e.g. ERROR test line 1
-  const simpleMatch = line.match(/^(\bERROR|WARN|INFO|DEBUG|TRACE\b)\s+(.*)$/)
-  if (simpleMatch && simpleMatch[1] && simpleMatch[2]) {
-    return {
-      raw: line,
-      level: simpleMatch[1] as ParsedLog["level"],
-      message: simpleMatch[2],
-      isParsed: true,
-    }
-  }
-
-  return {
-    raw: line,
-    message: line,
-    isParsed: false,
-  }
 }
 
 function formatTimestamp(isoStr: string): string {
@@ -132,7 +91,7 @@ export function ErrorLogsPanel() {
       setLogLines(response.lines)
       setLogTruncated(response.truncated)
       setMaxLines(response.maxLines)
-      setErrorLogCount(response.enabled ? response.lines.length : 0)
+      setErrorLogCount(response.enabled ? groupLogLines(response.lines).length : 0)
     } catch (err) {
       if (err instanceof ApiError) {
         setError({ code: err.code, message: getErrorMessage(err.code, err.message) })
@@ -214,11 +173,13 @@ export function ErrorLogsPanel() {
     })
   }
 
-  // Parse and filter lines
-  const parsedLines = logLines.map((line, idx) => ({ ...parseLogLine(line), originalIndex: idx }))
-  const filteredLines = parsedLines.filter((parsed) =>
-    parsed.raw.toLowerCase().includes(searchQuery.toLowerCase()),
+  // Group lines so that an ERROR head + its stack-frame continuations form one entry
+  const allGroups = groupLogLines(logLines)
+  const filteredGroups = allGroups.filter((group) =>
+    group.head.raw.toLowerCase().includes(searchQuery.toLowerCase()) ||
+    group.continuations.some((c) => c.raw.toLowerCase().includes(searchQuery.toLowerCase())),
   )
+
 
   return (
     <Dialog
@@ -388,8 +349,9 @@ export function ErrorLogsPanel() {
                 <Box />
               )}
               <Typography variant="caption" sx={{ color: "text.secondary", ml: "auto" }}>
-                Showing {filteredLines.length} of {logLines.length} entries
+                Showing {filteredGroups.length} of {allGroups.length} entries
               </Typography>
+
             </Box>
 
             <Paper
@@ -398,26 +360,26 @@ export function ErrorLogsPanel() {
               ref={logsContainerRef}
               data-testid="error-logs-content"
             >
-              {filteredLines.length === 0 ? (
+              {filteredGroups.length === 0 ? (
                 <Box sx={{ py: 4, textAlign: "center" }}>
                   <Typography variant="body2" color="text.secondary">
                     No matching log entries found.
                   </Typography>
                 </Box>
               ) : (
-                filteredLines.map((parsed, idx) => (
+                filteredGroups.map((group: LogGroup, idx) => (
                   <Box
-                    key={`${parsed.originalIndex}-${parsed.raw}`}
+                    key={`${group.originalIndex}-${group.head.raw}`}
                     component="code"
                     data-testid="error-log-entry"
                     className="error-log-entry"
                     style={{
                       borderLeftColor:
-                        parsed.level === "ERROR"
+                        group.head.level === "ERROR"
                           ? "var(--color-danger)"
-                          : parsed.level === "WARN"
+                          : group.head.level === "WARN"
                             ? "var(--color-warning)"
-                            : parsed.level === "INFO"
+                            : group.head.level === "INFO"
                               ? "var(--color-success)"
                               : "var(--color-text-disabled)",
                       whiteSpace: wordWrap ? "pre-wrap" : "pre",
@@ -425,44 +387,49 @@ export function ErrorLogsPanel() {
                     }}
                   >
                     <div className="error-log-entry-row">
-                      {parsed.isParsed ? (
+                      {group.head.isParsed ? (
                         <>
                           <div className="error-log-entry-meta">
                             <span
-                              className={`error-log-entry-level level-${parsed.level?.toLowerCase() ?? "other"}`}
+                              className={`error-log-entry-level level-${group.head.level?.toLowerCase() ?? "other"}`}
                             >
-                              {parsed.level}
+                              {group.head.level}
                             </span>
-                            {parsed.timestamp && (
+                            {group.head.timestamp && (
                               <>
                                 {" "}
-                                <Tooltip title={parsed.timestamp} arrow>
+                                <Tooltip title={group.head.timestamp} arrow>
                                   <span className="error-log-entry-timestamp">
-                                    {formatTimestamp(parsed.timestamp)}
+                                    {formatTimestamp(group.head.timestamp)}
                                   </span>
                                 </Tooltip>
                               </>
                             )}
-                            {parsed.target && (
+                            {group.head.target && (
                               <>
                                 {" "}
-                                <span className="error-log-entry-target">{parsed.target}</span>
+                                <span className="error-log-entry-target">{group.head.target}</span>
                               </>
                             )}
                           </div>{" "}
                           <span className="error-log-entry-message">
-                            {highlightText(parsed.message, searchQuery)}
+                            {highlightText(group.head.message, searchQuery)}
                           </span>
                         </>
                       ) : (
                         <span className="error-log-entry-message">
-                          {highlightText(parsed.raw, searchQuery)}
+                          {highlightText(group.head.raw, searchQuery)}
                         </span>
                       )}
                     </div>
+                    {group.continuations.length > 0 && (
+                      <pre className="error-log-entry-stack">
+                        {group.continuations.map((c) => c.raw).join("\n")}
+                      </pre>
+                    )}
                     <div className="error-log-entry-copy-btn">
                       <Tooltip
-                        title={copiedIndex === parsed.originalIndex ? "Copied!" : "Copy entry"}
+                        title={copiedIndex === group.originalIndex ? "Copied!" : "Copy entry"}
                         arrow
                         placement="left"
                       >
@@ -470,7 +437,8 @@ export function ErrorLogsPanel() {
                           size="small"
                           onClick={(e) => {
                             e.stopPropagation()
-                            void handleCopyText(parsed.raw, parsed.originalIndex)
+                            const fullText = [group.head.raw, ...group.continuations.map((c) => c.raw)].join("\n")
+                            void handleCopyText(fullText, group.originalIndex)
                           }}
                           sx={{
                             p: 0.5,
@@ -479,7 +447,7 @@ export function ErrorLogsPanel() {
                             "&:hover": { backgroundColor: "var(--color-surface-hover)" },
                           }}
                         >
-                          {copiedIndex === parsed.originalIndex ? (
+                          {copiedIndex === group.originalIndex ? (
                             <CheckIcon sx={{ fontSize: 13, color: "var(--color-success)" }} />
                           ) : (
                             <ContentCopyIcon sx={{ fontSize: 13 }} />
@@ -490,6 +458,7 @@ export function ErrorLogsPanel() {
                   </Box>
                 ))
               )}
+
             </Paper>
           </Box>
         )}

@@ -1,6 +1,6 @@
 /**
  * Config Type Definitions
- * Mirrors Rust Config struct fields exactly (snake_case preserved)
+ * TypeScript backend config shape (snake_case preserved for config files)
  */
 
 export interface ServerConfig {
@@ -77,7 +77,7 @@ export interface OmniConfig {
 }
 
 /**
- * Full Config structure - mirrors Rust Config exactly
+ * Full config structure used by the Electron main process
  */
 export interface Config {
   schema_version: number;

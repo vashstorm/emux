@@ -1,6 +1,6 @@
 .DEFAULT_GOAL := build
 
-.PHONY: build dev app clean test typecheck e2e e2e-electron electron-dev electron-build electron-test electron-rebuild electron-desktop-e2e
+.PHONY: build dev app clean test typecheck e2e e2e-electron electron-dev electron-build electron-test electron-rebuild electron-desktop-e2e ensure-electron-abi
 
 # Electron configuration
 ELECTRON_OUT := out
@@ -27,7 +27,9 @@ typecheck:
 	bun run --cwd web typecheck
 	npx tsc --noEmit -p electron/tsconfig.json
 
-dev: electron-dev
+# Start the Vite HTTP dev server (frontend only, no Electron)
+dev: web/.bun-install-stamp
+	bun run --cwd web dev
 
 e2e: electron-desktop-e2e
 
@@ -39,18 +41,23 @@ e2e-electron: electron-desktop-e2e
 node_modules: package.json
 	bun install
 
+# Ensure native modules are built for Electron
+ensure-electron-abi: node_modules
+	@echo "Checking native module ABI compat with Electron..."
+	@ELECTRON_RUN_AS_NODE=1 npx electron -e "require('better-sqlite3')(':memory:')" 2>/dev/null || $(MAKE) electron-rebuild
+
 # Development mode with electron-vite
-electron-dev: node_modules web/dist/index.html
-	npx electron-vite dev
+electron-dev: node_modules web/dist/index.html ensure-electron-abi
+	node scripts/electron-dev.mjs
 
 # Build Electron app (main + preload + renderer)
-electron-build: node_modules web/dist/index.html
+electron-build: node_modules web/dist/index.html ensure-electron-abi
 	npx electron-vite build
 	npx electron-builder --mac
 
-# Build and open the native macOS app
+# Build and open the DMG installer (shows macOS install dialog)
 app: electron-build
-	open "dist-electron/mac-arm64/Emux.app"
+	open dist-electron/Emux-*.dmg
 
 # Run Electron tests (rebuild for system Node first, then run vitest)
 electron-test: rebuild-for-dev

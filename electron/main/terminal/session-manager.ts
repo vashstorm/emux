@@ -1,7 +1,7 @@
 /**
  * Session Manager
  * Manages terminal PTY sessions attached to tmux targets
- * Mirrors Rust SessionManager behavior in session/mod.rs
+ * Implements terminal session manager behavior for the TypeScript Electron backend.
  */
 
 import { EventEmitter } from 'events';
@@ -170,7 +170,7 @@ export class SessionManager {
 
   private spawnPtyForTarget(tempSession: string, size: WindowSize): PtyInstance {
     const tmuxPath = this.tmux.getPath();
-    return spawnTmuxAttach(tmuxPath, 'default', tempSession, size);
+    return spawnTmuxAttach(tmuxPath, tempSession, size);
   }
 
   async cleanupTerminalGroup(tempSession: string): Promise<void> {

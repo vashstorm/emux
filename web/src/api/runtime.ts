@@ -52,9 +52,23 @@ declare global {
       }
       skills: {
         list: () => Promise<unknown>
-        create: (name: string, description?: string, prompt?: string, script?: string) => Promise<unknown>
+        create: (
+          id: string,
+          name: string,
+          enabled?: boolean,
+          description?: string,
+          fullPrompt?: string,
+          script?: string,
+        ) => Promise<unknown>
         get: (id: string) => Promise<unknown>
-        update: (id: string, name?: string, description?: string, prompt?: string, script?: string) => Promise<unknown>
+        update: (
+          id: string,
+          name?: string,
+          enabled?: boolean,
+          description?: string,
+          fullPrompt?: string,
+          script?: string,
+        ) => Promise<unknown>
         delete: (id: string) => Promise<unknown>
       }
       logs: {
@@ -75,6 +89,10 @@ declare global {
         start: () => Promise<unknown>
         stop: () => Promise<unknown>
         sendAudioChunk: (chunk: number[]) => Promise<unknown>
+        sendText: (text: string) => Promise<unknown>
+        sendMessage: (message: Record<string, unknown>) => Promise<unknown>
+        openMicrophoneSettings?: () => Promise<unknown>
+        requestMicrophoneAccess?: () => Promise<unknown>
         onOutput: (callback: (message: unknown) => void) => void
         offOutput: (callback: (message: unknown) => void) => void
       }

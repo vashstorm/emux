@@ -1,4 +1,5 @@
 import { ApiError, type IpcErrorPayload } from "./errors.js"
+import { filterErrorLines } from "./log-parser.js"
 
 type IpcResult<T> =
   | { ok: true; data: T }
@@ -544,9 +545,11 @@ export async function getSkill(id: string): Promise<OmniSkillDef> {
 
 export async function createSkill(skill: OmniSkillDef): Promise<OmniSkillDef> {
   const result = (await window.emux?.skills.create(
+    skill.id,
     skill.name,
+    skill.enabled,
     skill.description,
-    skill.fullPrompt,
+    skill.fullPrompt ?? skill.description,
     (skill as { script?: string }).script,
   )) as IpcResult<OmniSkillDef> | undefined
   if (!result) {
@@ -559,8 +562,9 @@ export async function updateSkill(id: string, skill: OmniSkillDef): Promise<Omni
   const result = (await window.emux?.skills.update(
     id,
     skill.name,
+    skill.enabled,
     skill.description,
-    skill.fullPrompt,
+    skill.fullPrompt ?? skill.description,
     (skill as { script?: string }).script,
   )) as IpcResult<OmniSkillDef> | undefined
   if (!result) {
@@ -1099,10 +1103,12 @@ export async function fetchErrorLogs(): Promise<ErrorLogsResponse> {
     }
   }
   const data = await ipcInvoke(result)
+  const rawLines = data.lines ?? []
+  const filteredLines = filterErrorLines(rawLines)
   return {
     enabled: data.enabled ?? false,
     path: data.path ?? null,
-    lines: data.lines ?? [],
+    lines: filteredLines,
     truncated: data.truncated ?? false,
     maxLines: data.maxLines ?? 1000,
   }

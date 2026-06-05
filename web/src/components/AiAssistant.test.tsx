@@ -13,6 +13,7 @@ const voiceClientMocks = vi.hoisted(() => ({
   close: vi.fn(),
   onMessage: undefined as ((event: unknown) => void) | undefined,
   onOpen: undefined as (() => void) | undefined,
+  onError: undefined as ((error: { code: string; message: string }) => void) | undefined,
 }))
 
 const audioPipelineMocks = vi.hoisted(() => ({
@@ -41,6 +42,9 @@ vi.mock("../api/voiceClient.js", () => ({
       (options: { onMessage?: (event: unknown) => void; onOpen?: () => void }) => {
         voiceClientMocks.onMessage = options.onMessage
         voiceClientMocks.onOpen = options.onOpen
+        voiceClientMocks.onError = (
+          options as { onError?: (error: { code: string; message: string }) => void }
+        ).onError
         return {
           connect: voiceClientMocks.connect,
           send: voiceClientMocks.send,
@@ -71,11 +75,21 @@ beforeEach(() => {
   voiceClientMocks.close.mockClear()
   voiceClientMocks.onMessage = undefined
   voiceClientMocks.onOpen = undefined
+  voiceClientMocks.onError = undefined
   audioPipelineMocks.constructor.mockClear()
   audioPipelineMocks.enqueuePlayback.mockClear()
-  audioPipelineMocks.startCapture.mockClear()
+  audioPipelineMocks.startCapture.mockReset()
+  audioPipelineMocks.startCapture.mockResolvedValue(undefined)
   audioPipelineMocks.stopCapture.mockClear()
   audioPipelineMocks.stopPlayback.mockClear()
+  window.emux!.voice.openMicrophoneSettings = vi.fn().mockResolvedValue({
+    ok: true,
+    data: { opened: true },
+  })
+  window.emux!.voice.requestMicrophoneAccess = vi.fn().mockResolvedValue({
+    ok: true,
+    data: { granted: true },
+  })
   vi.mocked(client.clearOmniHistory).mockClear()
   vi.mocked(client.getConfig).mockResolvedValue({
     schemaVersion: 1,
@@ -211,7 +225,7 @@ function renderWithStateSetup(effectFn: (ctx: ReturnType<typeof useAppState>) =>
 }
 
 function StateProbe() {
-  const { selectedPane, selectedProject } = useAppState()
+  const { selectedPane, selectedProject, showSettingsPanel } = useAppState()
   return (
     <>
       <div data-testid="selected-pane">
@@ -220,6 +234,7 @@ function StateProbe() {
           : "none"}
       </div>
       <div data-testid="selected-project">{selectedProject?.id ?? "none"}</div>
+      <div data-testid="show-settings">{showSettingsPanel ? "true" : "false"}</div>
     </>
   )
 }
@@ -549,6 +564,97 @@ describe("AiAssistant", () => {
       type: "text_message",
       text: "show sessions",
     })
+  })
+
+  test("keeps app settings closed when DashScope authorization fails", async () => {
+    renderWithStateSetupAndProbe((ctx) => {
+      ctx.setOmniStatus("idle")
+    })
+
+    fireEvent.change(screen.getByRole("textbox", { name: "Message AI Assistant" }), {
+      target: { value: "show sessions" },
+    })
+    fireEvent.click(screen.getByRole("button", { name: "Send message" }))
+
+    act(() => {
+      voiceClientMocks.onError?.({
+        code: "unauthorized",
+        message:
+          "DashScope connection failed before it was established. Check the DashScope API key and endpoint region in AI Assistant settings.",
+      })
+    })
+
+    await waitFor(() => {
+      expect(screen.getByText(/DashScope connection failed before it was established/i)).toBeInTheDocument()
+    })
+    expect(screen.getByTestId("show-settings")).toHaveTextContent("false")
+    expect(voiceClientMocks.close).toHaveBeenCalled()
+  })
+
+  test("opens macOS microphone permissions when capture is denied", async () => {
+    Object.defineProperty(navigator, "mediaDevices", {
+      configurable: true,
+      value: { getUserMedia: vi.fn() },
+    })
+    const openMicrophoneSettings = vi.fn().mockResolvedValue({
+      ok: true,
+      data: { opened: true },
+    })
+    const requestMicrophoneAccess = vi
+      .fn()
+      .mockResolvedValueOnce({
+        ok: true,
+        data: { granted: true },
+      })
+      .mockResolvedValueOnce({
+        ok: true,
+        data: { granted: false },
+      })
+    window.emux!.voice.openMicrophoneSettings = openMicrophoneSettings
+    window.emux!.voice.requestMicrophoneAccess = requestMicrophoneAccess
+    audioPipelineMocks.startCapture.mockRejectedValueOnce(new Error("Permission denied"))
+
+    renderWithStateSetup((ctx) => {
+      ctx.setOmniStatus("idle")
+    })
+
+    fireEvent.click(screen.getByRole("button", { name: "Start listening" }))
+
+    await waitFor(() => {
+      expect(openMicrophoneSettings).toHaveBeenCalled()
+    })
+    expect(requestMicrophoneAccess).toHaveBeenCalled()
+    expect(screen.getByText(/Microphone access denied/i)).toBeInTheDocument()
+    expect(voiceClientMocks.connect).not.toHaveBeenCalled()
+  })
+
+  test("opens macOS microphone permissions before capture when system access is denied", async () => {
+    Object.defineProperty(navigator, "mediaDevices", {
+      configurable: true,
+      value: { getUserMedia: vi.fn() },
+    })
+    const openMicrophoneSettings = vi.fn().mockResolvedValue({
+      ok: true,
+      data: { opened: true },
+    })
+    const requestMicrophoneAccess = vi.fn().mockResolvedValue({
+      ok: true,
+      data: { granted: false },
+    })
+    window.emux!.voice.openMicrophoneSettings = openMicrophoneSettings
+    window.emux!.voice.requestMicrophoneAccess = requestMicrophoneAccess
+
+    renderWithStateSetup((ctx) => {
+      ctx.setOmniStatus("idle")
+    })
+
+    fireEvent.click(screen.getByRole("button", { name: "Start listening" }))
+
+    await waitFor(() => {
+      expect(openMicrophoneSettings).toHaveBeenCalled()
+    })
+    expect(audioPipelineMocks.startCapture).not.toHaveBeenCalled()
+    expect(voiceClientMocks.connect).not.toHaveBeenCalled()
   })
 
   test("keeps mic start available after sending typed text", async () => {

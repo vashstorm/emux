@@ -5,7 +5,7 @@ enabled: true
 
 # Invoke Backend Route
 
-Invoke an allowlisted backend REST API route. Write or destructive routes may require confirmation.
+Invoke an allowlisted TypeScript/Electron backend route. Write or destructive routes may require confirmation.
 
 ## Parameters
 
@@ -40,7 +40,7 @@ Invoke an allowlisted backend REST API route. Write or destructive routes may re
         "ai_logs.list",
         "ai_logs.clear"
       ],
-      "description": "Backend route to invoke (allowlist enforced)."
+      "description": "TypeScript/Electron backend route to invoke (allowlist enforced)."
     },
     "params": {
       "type": "object",
@@ -75,7 +75,7 @@ enabled: true
 
 # Check Health
 
-Check backend server health and tmux connection availability.
+Check TypeScript/Electron backend health and tmux connection availability.
 Safe read-only diagnostic. Optionally check a specific connection target.
 
 ## Parameters

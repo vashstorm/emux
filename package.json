@@ -21,6 +21,7 @@
     "node-pty": "^1.0.0",
     "pino": "^9.6.0",
     "uuid": "^11.1.0",
+    "ws": "^8.21.0",
     "zod": "^3.24.2"
   },
   "devDependencies": {
@@ -28,6 +29,7 @@
     "@types/better-sqlite3": "^7.6.12",
     "@types/node": "^22.15.3",
     "@types/uuid": "^10.0.0",
+    "@types/ws": "^8.18.1",
     "electron": "^35.7.5",
     "electron-builder": "^26.0.0",
     "electron-rebuild": "^3.2.9",
@@ -58,7 +60,10 @@
       "hardenedRuntime": true,
       "gatekeeperAssess": false,
       "entitlements": "electron/entitlements.mac.plist",
-      "entitlementsInherit": "electron/entitlements.mac.plist"
+      "entitlementsInherit": "electron/entitlements.mac.plist",
+      "extendInfo": {
+        "NSMicrophoneUsageDescription": "Emux uses the microphone for local voice control with the AI Assistant."
+      }
     },
     "dmg": {
       "contents": [

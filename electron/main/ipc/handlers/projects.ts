@@ -97,7 +97,7 @@ export function createProjectHandlers(projectService: ProjectService) {
 
     generateAiHtml: async (payload: { id: string }): Promise<IpcResult<{ targetName: string; operation: string; status: string; mode: string }>> => {
       try {
-        const result = projectService.generateAiHtml(payload.id);
+        const result = await projectService.generateAiHtml(payload.id);
         return { ok: true, data: result };
       } catch (err) {
         const message = err instanceof Error ? err.message : String(err);

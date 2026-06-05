@@ -13,6 +13,8 @@ import type { SessionInfoData, OperationResponse } from '../../../shared/types.j
 import { ipcResultOk, ipcResultErr, type IpcResult } from '../../../shared/ipc.js'
 import log from 'electron-log/main'
 import { getStoredConnectionTargetName, getStoredConnectionType } from './connection-utils.js'
+import { AiUsageRepository } from '../../storage/ai-usage.js'
+import { TmuxAnalysisService } from '../../services/tmux-analysis.js'
 
 export function createSessionsHandlers(appState: AppState) {
   const tmuxAdapter = appState.tmuxAdapter
@@ -62,7 +64,7 @@ export function createSessionsHandlers(appState: AppState) {
       if (err instanceof TmuxError) {
         return mapTmuxError(err)
       }
-      return ipcResultErr({ code: 'internal_error', message: String(err) })
+      return ipcResultErr({ code: 'bad_request', message: err instanceof Error ? err.message : String(err) })
     }
   }
 
@@ -116,20 +118,34 @@ export function createSessionsHandlers(appState: AppState) {
 
   const sessionsAnalyze = async (payload: SessionsAnalyzePayload): Promise<IpcResult<OperationResponse>> => {
     try {
+      if (!tmuxAdapter) {
+        return ipcResultErr({ code: 'tmux_not_found', message: 'Tmux adapter not initialized' })
+      }
+      if (!appState.storage) {
+        return ipcResultErr({ code: 'bad_request', message: 'Storage not initialized' })
+      }
+      if (!configStore) {
+        return ipcResultErr({ code: 'bad_request', message: 'Config store not initialized' })
+      }
       const connectionType = getConnectionType(payload.targetName)
       if (connectionType !== 'local') {
         return ipcResultErr({ code: 'bad_request', message: 'Only local connections are supported in V1' })
       }
-      log.info('Session analyze not implemented:', payload.session)
-      return ipcResultOk({
+      const usageRepo = new AiUsageRepository(appState.storage)
+      const analysisService = new TmuxAnalysisService(tmuxAdapter, usageRepo)
+      const config = configStore.snapshot()
+      const result = await analysisService.analyzeSession({
         targetName: payload.targetName,
         session: payload.session,
-        operation: 'analyze',
-        status: 'not_implemented',
-        mode: 'local',
+        config: config.intelligence,
       })
+      log.info('Session analyzed:', payload.session, result.status)
+      return ipcResultOk(result)
     } catch (err) {
       log.error('Sessions analyze error:', err)
+      if (err instanceof TmuxError) {
+        return mapTmuxError(err)
+      }
       return ipcResultErr({ code: 'internal_error', message: String(err) })
     }
   }

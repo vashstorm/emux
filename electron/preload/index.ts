@@ -168,22 +168,25 @@ const emuxApi = {
     list: (): Promise<IpcResult<SkillsListResponse>> =>
       invoke('skills:list', undefined),
     create: (
+      id: string,
       name: string,
+      enabled?: boolean,
       description?: string,
-      prompt?: string,
+      fullPrompt?: string,
       script?: string
     ): Promise<IpcResult<Skill>> =>
-      invoke('skills:create', { name, description, prompt, script }),
+      invoke('skills:create', { id, name, enabled, description, fullPrompt, script }),
     get: (id: string): Promise<IpcResult<Skill>> =>
       invoke('skills:get', { id }),
     update: (
       id: string,
       name?: string,
+      enabled?: boolean,
       description?: string,
-      prompt?: string,
+      fullPrompt?: string,
       script?: string
     ): Promise<IpcResult<Skill>> =>
-      invoke('skills:update', { id, name, description, prompt, script }),
+      invoke('skills:update', { id, name, enabled, description, fullPrompt, script }),
     delete: (id: string): Promise<IpcResult<void>> =>
       invoke('skills:delete', { id }),
   },
@@ -227,6 +230,14 @@ const emuxApi = {
     stop: (): Promise<IpcResult<void>> => invoke('voice:stop', undefined),
     sendAudioChunk: (chunk: number[]): Promise<IpcResult<void>> =>
       invoke('voice:sendAudio', { data: chunk }),
+    sendText: (text: string): Promise<IpcResult<void>> =>
+      invoke('voice:sendText', { text }),
+    sendMessage: (message: Record<string, unknown>): Promise<IpcResult<void>> =>
+      invoke('voice:sendMessage', { message }),
+    openMicrophoneSettings: (): Promise<IpcResult<{ opened: boolean }>> =>
+      invoke('voice:openMicrophoneSettings', undefined),
+    requestMicrophoneAccess: (): Promise<IpcResult<{ granted: boolean | null }>> =>
+      invoke('voice:requestMicrophoneAccess', undefined),
     onOutput: (callback: (message: unknown) => void): void => {
       const id = 'voice-main'
       if (!voiceOutputHandlers.has(id)) {

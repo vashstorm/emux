@@ -1,6 +1,6 @@
 /**
  * IPC Error Model
- * Mirrors Rust backend error codes: unauthorized, not_found, bad_request, conflict
+ * Mirrors Electron backend error codes: unauthorized, not_found, bad_request, conflict
  */
 
 export type IpcErrorCode =

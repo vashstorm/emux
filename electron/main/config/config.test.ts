@@ -1,6 +1,6 @@
 /**
  * Config Module Tests
- * Verifies parity with Rust config system
+ * Verifies TypeScript config behavior
  */
 
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
@@ -558,7 +558,7 @@ describe("Full Config Validation", () => {
 });
 
 describe("Default Values", () => {
-  it("matches Rust defaults", () => {
+  it("matches TypeScript defaults", () => {
     const config = defaultConfig();
 
     expect(config.schema_version).toBe(1);

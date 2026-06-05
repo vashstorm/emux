@@ -4,7 +4,7 @@
  * Each handler validates sender before processing
  */
 
-import { ipcMain, BrowserWindow } from 'electron'
+import { ipcMain, BrowserWindow, shell, systemPreferences } from 'electron'
 import type { IpcChannel, IpcHandlers } from '../shared/ipc.js'
 import { ipcResultOk, ipcResultErr } from '../shared/ipc.js'
 import { IpcError, getIpcErrorMessage } from '../shared/errors.js'
@@ -35,6 +35,7 @@ export interface IpcHandlerServices {
 
 let mainWindowRef: BrowserWindow | null = null
 let servicesRef: IpcHandlerServices = {}
+let voiceOutputForwardersRegistered = false
 
 export function setIpcHandlerServices(services: IpcHandlerServices): void {
   servicesRef = services
@@ -66,6 +67,66 @@ function wrapWithValidation<T>(
   }
 }
 
+function sendVoiceOutput(message: Record<string, unknown>): void {
+  if (!mainWindowRef || mainWindowRef.isDestroyed()) {
+    return
+  }
+  mainWindowRef.webContents.send('voice:output', message)
+}
+
+function classifyVoiceStartError(message: string): 'unauthorized' | 'bad_request' {
+  return /DashScope connection failed|DashScope API key|Authorization|endpoint region|401|403|unauthorized/i.test(message)
+    ? 'unauthorized'
+    : 'bad_request'
+}
+
+async function openMacOSMicrophoneSettings(): Promise<boolean> {
+  if (process.platform !== 'darwin') {
+    return false
+  }
+
+  const urls = [
+    'x-apple.systempreferences:com.apple.preference.security?Privacy_Microphone',
+    'x-apple.systempreferences:com.apple.SystemPreferences?Privacy_Microphone',
+  ]
+
+  for (const url of urls) {
+    try {
+      await shell.openExternal(url)
+      return true
+    } catch (err) {
+      log.warn(`Failed to open microphone settings URL ${url}:`, err)
+    }
+  }
+
+  return false
+}
+
+async function requestMacOSMicrophoneAccess(): Promise<boolean | null> {
+  if (process.platform !== 'darwin') {
+    return null
+  }
+
+  return await systemPreferences.askForMediaAccess('microphone')
+}
+
+function registerVoiceOutputForwarders(): void {
+  if (voiceOutputForwardersRegistered) {
+    return
+  }
+  voiceOutputForwardersRegistered = true
+
+  voiceExecutor.on('output', (message: Record<string, unknown>) => {
+    sendVoiceOutput(message)
+  })
+  voiceExecutor.on('close', () => {
+    sendVoiceOutput({ type: 'session_timeout', remainingSeconds: 0 })
+  })
+  voiceExecutor.on('error', (error: Error) => {
+    sendVoiceOutput({ type: 'error', code: classifyVoiceStartError(error.message), message: error.message })
+  })
+}
+
 /**
  * Register all IPC handlers
  * Each handler validates that the request comes from the main window
@@ -76,6 +137,7 @@ export function registerIpcHandlers(appState: AppState, mainWindow: BrowserWindo
   }
   mainWindowRef = mainWindow
   log.info('Registering IPC handlers with sender validation')
+  registerVoiceOutputForwarders()
 
   const configHandlers = createConfigHandlers(appState)
   const connectionsHandlers = createConnectionsHandlers(appState)
@@ -308,7 +370,7 @@ export function registerIpcHandlers(appState: AppState, mainWindow: BrowserWindo
       if (!servicesRef.projectService) {
         throw new Error('Project service not initialized')
       }
-      const result = servicesRef.projectService.generateAiHtml(payload.id)
+      const result = await servicesRef.projectService.generateAiHtml(payload.id)
       return ipcResultOk(result)
     } catch (err) {
       return ipcResultErr({ code: 'bad_request', message: err instanceof Error ? err.message : String(err) })
@@ -503,7 +565,7 @@ export function registerIpcHandlers(appState: AppState, mainWindow: BrowserWindo
       return ipcResultOk(result)
     } catch (err) {
       const message = err instanceof Error ? err.message : String(err)
-      return ipcResultErr({ code: 'bad_request', message })
+      return ipcResultErr({ code: classifyVoiceStartError(message), message })
     }
   })
 
@@ -531,6 +593,72 @@ export function registerIpcHandlers(appState: AppState, mainWindow: BrowserWindo
         return ipcResultErr({ code: result.code || 'bad_request', message: result.message || 'Operation not allowed' })
       }
       return ipcResultOk(undefined)
+    } catch (err) {
+      const message = err instanceof Error ? err.message : String(err)
+      return ipcResultErr({ code: 'bad_request', message })
+    }
+  })
+
+  ipcMain.handle('voice:sendText', async (event, payload) => {
+    if (!validateSender(event)) {
+      throw new IpcError('unauthorized', 'Invalid IPC sender')
+    }
+    try {
+      const text = typeof payload?.text === 'string' ? payload.text : ''
+      const result = voiceExecutor.sendText(text)
+      if (!result.allowed) {
+        return ipcResultErr({ code: result.code || 'bad_request', message: result.message || 'Operation not allowed' })
+      }
+      return ipcResultOk(undefined)
+    } catch (err) {
+      const message = err instanceof Error ? err.message : String(err)
+      return ipcResultErr({ code: 'bad_request', message })
+    }
+  })
+
+  ipcMain.handle('voice:sendMessage', async (event, payload) => {
+    if (!validateSender(event)) {
+      throw new IpcError('unauthorized', 'Invalid IPC sender')
+    }
+    try {
+      const message = payload?.message
+      if (!message || typeof message !== 'object' || Array.isArray(message)) {
+        return ipcResultErr({ code: 'bad_request', message: 'Invalid voice message payload' })
+      }
+      const result = voiceExecutor.sendMessage(message)
+      if (!result.allowed) {
+        return ipcResultErr({ code: result.code || 'bad_request', message: result.message || 'Operation not allowed' })
+      }
+      return ipcResultOk(undefined)
+    } catch (err) {
+      const message = err instanceof Error ? err.message : String(err)
+      return ipcResultErr({ code: 'bad_request', message })
+    }
+  })
+
+  ipcMain.handle('voice:openMicrophoneSettings', async (event) => {
+    if (!validateSender(event)) {
+      throw new IpcError('unauthorized', 'Invalid IPC sender')
+    }
+    try {
+      const opened = await openMacOSMicrophoneSettings()
+      if (!opened) {
+        return ipcResultErr({ code: 'bad_request', message: 'Microphone permissions can only be opened automatically on macOS' })
+      }
+      return ipcResultOk({ opened })
+    } catch (err) {
+      const message = err instanceof Error ? err.message : String(err)
+      return ipcResultErr({ code: 'bad_request', message })
+    }
+  })
+
+  ipcMain.handle('voice:requestMicrophoneAccess', async (event) => {
+    if (!validateSender(event)) {
+      throw new IpcError('unauthorized', 'Invalid IPC sender')
+    }
+    try {
+      const granted = await requestMacOSMicrophoneAccess()
+      return ipcResultOk({ granted })
     } catch (err) {
       const message = err instanceof Error ? err.message : String(err)
       return ipcResultErr({ code: 'bad_request', message })

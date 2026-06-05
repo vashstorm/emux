@@ -21,6 +21,8 @@ vi.mock("../api/client.js", () => ({
   createProject: vi.fn(),
   updateProject: vi.fn(),
   deleteProject: vi.fn(),
+  analyzeSession: vi.fn(),
+  getConfig: vi.fn(),
 }))
 
 const mockListConnections = vi.mocked(client.listConnections)
@@ -33,6 +35,8 @@ const mockListProjects = vi.mocked(client.listProjects)
 const mockCreateProject = vi.mocked(client.createProject)
 const mockUpdateProject = vi.mocked(client.updateProject)
 const mockDeleteProject = vi.mocked(client.deleteProject)
+const mockAnalyzeSession = vi.mocked(client.analyzeSession)
+const mockGetConfig = vi.mocked(client.getConfig)
 
 function TestWrapper({ children }: { children: React.ReactNode }) {
   return <AppProvider>{children}</AppProvider>
@@ -44,6 +48,38 @@ describe("Sidebar session loading", () => {
     vi.clearAllMocks()
     mockListConnections.mockResolvedValue([{ targetName: "conn1", type: "local" }])
     mockListConnectionHealth.mockResolvedValue([])
+    mockAnalyzeSession.mockResolvedValue({
+      targetName: "conn1",
+      session: "session1",
+      status: "success",
+      updated: 0,
+      skipped: 0,
+      errors: 0,
+    })
+    mockGetConfig.mockResolvedValue({
+      schemaVersion: 1,
+      path: ".",
+      server: { bind: "127.0.0.1:7331" },
+      auth: { token: "", tokenConfigured: false },
+      tmux: { path: "tmux" },
+      connections: [],
+      ui: {
+        theme: "dark",
+        windowTheme: "dark",
+        uiScaleStep: 0,
+        terminalFontSize: 14,
+        terminalFontWeight: "normal",
+      },
+      intelligence: {
+        enabled: false,
+        providers: [],
+        maxBytes: 20_000,
+        timeoutSec: 8,
+        minSessionIntervalSec: 60,
+        maxConcurrency: 1,
+        cacheTTLSec: 300,
+      },
+    })
     mockFetchErrorLogs.mockResolvedValue({
       enabled: true,
       path: "/tmp/emux-error.log",
@@ -725,12 +761,12 @@ describe("Projects view", () => {
       },
       {
         id: "p2",
-        name: "Rust Server",
-        path: "/dev/rust",
+        name: "TypeScript Server",
+        path: "/dev/typescript",
         description: "backend api",
         createdAt: "",
         updatedAt: "",
-        sessionName: "rust-server",
+        sessionName: "typescript-server",
         status: "stopped",
         workdir: "",
         layoutJson: "{}",
@@ -755,7 +791,7 @@ describe("Projects view", () => {
     await waitFor(() => {
       expect(screen.getByText("Projects")).toBeInTheDocument()
       expect(screen.getByText("React Web App")).toBeInTheDocument()
-      expect(screen.getByText("Rust Server")).toBeInTheDocument()
+      expect(screen.getByText("TypeScript Server")).toBeInTheDocument()
     })
 
     const searchInput = screen.getByTestId("project-search").querySelector("input")!
@@ -763,7 +799,7 @@ describe("Projects view", () => {
 
     await waitFor(() => {
       expect(screen.getByText("React Web App")).toBeInTheDocument()
-      expect(screen.queryByText("Rust Server")).not.toBeInTheDocument()
+      expect(screen.queryByText("TypeScript Server")).not.toBeInTheDocument()
     })
 
     fireEvent.change(searchInput, { target: { value: "golang" } })
@@ -771,7 +807,7 @@ describe("Projects view", () => {
     await waitFor(() => {
       expect(screen.getByTestId("projects-search-empty")).toBeInTheDocument()
       expect(screen.queryByText("React Web App")).not.toBeInTheDocument()
-      expect(screen.queryByText("Rust Server")).not.toBeInTheDocument()
+      expect(screen.queryByText("TypeScript Server")).not.toBeInTheDocument()
     })
   })
 

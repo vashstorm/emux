@@ -139,6 +139,34 @@ export class AiUsageRepository {
     return stmt.all(...params) as AiUsageEvent[];
   }
 
+  listWindowAnalysisEvents(
+    targetName: string,
+    sessionName: string,
+    after?: string | null,
+    limit = 200
+  ): AiUsageEvent[] {
+    const clampedLimit = Math.min(Math.max(limit, 1), 200);
+    const params: (string | number)[] = [targetName, sessionName];
+    let sql = `
+      SELECT id, project_id, provider, model, target_name, session_name, status, duration_ms, prompt_tokens, completion_tokens, total_tokens, estimated_cost, error_message, window_number, response_json, created_at
+      FROM ai_usage_events
+      WHERE target_name = ?
+        AND session_name = ?
+        AND window_number IS NOT NULL
+    `;
+
+    if (after) {
+      sql += " AND created_at >= ?";
+      params.push(after);
+    }
+
+    sql += " ORDER BY created_at DESC LIMIT ?";
+    params.push(clampedLimit);
+
+    const stmt = this.conn.db.prepare(sql);
+    return stmt.all(...params) as AiUsageEvent[];
+  }
+
   summary(projectId?: string | null): AiUsageSummary {
     let sql = "";
     let params: string[] = [];

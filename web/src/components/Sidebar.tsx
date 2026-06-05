@@ -13,9 +13,12 @@ import {
   fetchErrorLogs,
   listProjects,
   createProject,
+  analyzeSession,
+  getConfig,
   type Project,
 } from "../api/client.js"
 import { getErrorMessage } from "../api/errors.js"
+import { groupLogLines } from "../api/log-parser.js"
 import { useAppState } from "../state/store.js"
 import { SidebarHeader } from "./sidebar/SidebarHeader.js"
 import { SessionSearch } from "./sidebar/SessionSearch.js"
@@ -28,6 +31,7 @@ import { StatsView } from "./sidebar/StatsView.js"
 import { AiLogsView } from "./sidebar/AiLogsView.js"
 
 const SESSION_SYNC_INTERVAL_MS = 2000
+const ANALYSIS_POLL_INTERVAL_MS = 5000
 
 function isApiError(err: unknown): err is Error & { code: string; message: string } {
   return err instanceof Error && "code" in err && "message" in err
@@ -72,6 +76,8 @@ export function Sidebar({
   )
   const [projects, setProjects] = useState<Project[]>([])
   const prevSelectedRef = useRef<string | null>(null)
+  const analysisInFlightRef = useRef(false)
+  const lastAnalysisAtRef = useRef<Record<string, number>>({})
 
   useEffect(() => {
     const handleVoiceNavigation = (event: Event) => {
@@ -88,7 +94,7 @@ export function Sidebar({
   const refreshErrorLogBadge = useCallback(async () => {
     try {
       const response = await fetchErrorLogs()
-      setErrorLogCount(response.enabled ? response.lines.length : 0)
+      setErrorLogCount(response.enabled ? groupLogLines(response.lines).length : 0)
     } catch {
       setErrorLogCount(0)
     }
@@ -284,6 +290,88 @@ export function Sidebar({
       stopInterval()
     }
   }, [selectedTargetName, loadSessionsForTarget])
+
+  const refreshSelectedSessionWindows = useCallback(
+    async (targetName: string, sessionName: string) => {
+      const windowsResponse = await listWindows(targetName, sessionName)
+      setWindows(targetName, sessionName, windowsResponse.data ?? [])
+    },
+    [setWindows],
+  )
+
+  useEffect(() => {
+    const targetName = selectedPane?.targetName
+    const sessionName = selectedPane?.session
+    if (!targetName || !sessionName) return
+
+    let cancelled = false
+    let intervalId = 0
+
+    const runAnalysis = async () => {
+      if (cancelled || document.visibilityState === "hidden" || analysisInFlightRef.current) return
+
+      const config = await getConfig().catch(() => null)
+      const intelligence = config?.intelligence
+      if (!intelligence?.enabled) return
+
+      const minIntervalMs = Math.max(1, intelligence.minSessionIntervalSec || 60) * 1000
+      const key = `${targetName}:${sessionName}`
+      const now = Date.now()
+      if (now - (lastAnalysisAtRef.current[key] ?? 0) < minIntervalMs) return
+
+      analysisInFlightRef.current = true
+      lastAnalysisAtRef.current[key] = now
+      try {
+        await analyzeSession(targetName, sessionName)
+        if (!cancelled) {
+          await refreshSelectedSessionWindows(targetName, sessionName)
+        }
+      } catch {
+        // 自动分析保持安静；失败详情由手动统计和日志视图呈现。
+      } finally {
+        analysisInFlightRef.current = false
+      }
+    }
+
+    const startInterval = () => {
+      if (intervalId !== 0) {
+        window.clearInterval(intervalId)
+      }
+      intervalId = window.setInterval(() => {
+        void runAnalysis()
+      }, ANALYSIS_POLL_INTERVAL_MS)
+    }
+
+    const stopInterval = () => {
+      if (intervalId !== 0) {
+        window.clearInterval(intervalId)
+        intervalId = 0
+      }
+    }
+
+    const handleVisibilityChange = () => {
+      if (document.visibilityState === "hidden") {
+        stopInterval()
+      } else if (document.visibilityState === "visible") {
+        void runAnalysis()
+        startInterval()
+      }
+    }
+
+    document.addEventListener("visibilitychange", handleVisibilityChange)
+    void runAnalysis()
+    startInterval()
+
+    return () => {
+      cancelled = true
+      document.removeEventListener("visibilitychange", handleVisibilityChange)
+      stopInterval()
+    }
+  }, [
+    selectedPane?.targetName,
+    selectedPane?.session,
+    refreshSelectedSessionWindows,
+  ])
 
   const targetSessions = useMemo(() => {
     if (!selectedTargetName) return []

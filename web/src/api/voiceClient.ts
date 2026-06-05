@@ -6,12 +6,22 @@ export interface OmniWebSocketOptions {
   onMessage: (event: OmniServerEvent) => void
   onOpen?: () => void
   onClose?: () => void
-  onError?: (error: Event) => void
+  onError?: (error: OmniClientError) => void
+}
+
+export interface OmniClientError {
+  code: string
+  message: string
 }
 
 interface VoiceStartResult {
   ok: boolean
   data?: { sessionId: string; conversationId: string }
+  error?: { code: string; message: string }
+}
+
+interface VoiceSendResult {
+  ok: boolean
   error?: { code: string; message: string }
 }
 
@@ -35,7 +45,8 @@ export class OmniWebSocket {
       if (event.type === "connected") {
         this.options.onOpen?.()
       } else if (event.type === "error") {
-        this.options.onError?.(new Event("voice-error"))
+        this.options.onMessage(event)
+        this.options.onError?.({ code: event.code, message: event.message })
       } else {
         this.options.onMessage(event)
       }
@@ -52,7 +63,10 @@ export class OmniWebSocket {
     }
 
     if (!this.isElectron() || !window.emux?.voice) {
-      this.options.onError?.(new Event("voice-not-available"))
+      this.options.onError?.({
+        code: "voice_not_available",
+        message: "Voice is only available in the Electron app.",
+      })
       return
     }
 
@@ -61,7 +75,10 @@ export class OmniWebSocket {
         const result = (await window.emux!.voice.start()) as VoiceStartResult
 
         if (!result.ok || !result.data) {
-          this.options.onError?.(new Event("voice-start-failed"))
+          this.options.onError?.({
+            code: result.error?.code ?? "voice_start_failed",
+            message: result.error?.message ?? "Voice session failed to start.",
+          })
           return
         }
 
@@ -73,29 +90,26 @@ export class OmniWebSocket {
         window.emux!.voice.onOutput(this.outputHandler as (message: unknown) => void)
         this.options.onOpen?.()
         this.flushQueue()
-      } catch {
-        this.options.onError?.(new Event("voice-start-error"))
+      } catch (err) {
+        this.options.onError?.({
+          code: "voice_start_error",
+          message: err instanceof Error ? err.message : "Voice session failed to start.",
+        })
       }
     })()
   }
 
   private flushQueue(): void {
-    while (this.writeQueue.length > 0 && this.connected) {
+    while (this.writeQueue.length > 0 && this.connected && !this.writeLock) {
       const msg = this.writeQueue.shift()
       if (msg) {
         this.send(msg)
       }
     }
-    this.writeLock = false
   }
 
   send(message: OmniClientMessage): void {
     if (this.closed) {
-      return
-    }
-
-    if (message.type === "stop_listening" || message.type === "stop_response") {
-      this.close()
       return
     }
 
@@ -109,22 +123,68 @@ export class OmniWebSocket {
       return
     }
 
-    if (message.type === "audio_frame" && window.emux?.voice) {
+    if (!window.emux?.voice) {
+      this.options.onError?.({
+        code: "voice_not_available",
+        message: "Voice is only available in the Electron app.",
+      })
+      return
+    }
+
+    if (message.type === "audio_frame") {
       const pcmData = message.pcm16Base64
-      const binary = atob(pcmData)
-      const bytes = new Uint8Array(binary.length)
-      for (let i = 0; i < binary.length; i++) {
-        bytes[i] = binary.charCodeAt(i)
+      let chunk: number[]
+      try {
+        const binary = atob(pcmData)
+        const bytes = new Uint8Array(binary.length)
+        for (let i = 0; i < binary.length; i++) {
+          bytes[i] = binary.charCodeAt(i)
+        }
+        chunk = Array.from(bytes)
+      } catch {
+        this.options.onError?.({
+          code: "voice_audio_encode_failed",
+          message: "Audio frame could not be encoded.",
+        })
+        return
       }
-      const chunk = Array.from(bytes)
 
       this.writeLock = true
-      void window.emux.voice.sendAudioChunk(chunk).then(() => {
-        this.writeLock = false
-        if (this.writeQueue.length > 0) {
-          this.flushQueue()
-        }
+      void this.sendWithLock(() => window.emux!.voice.sendAudioChunk(chunk))
+      return
+    }
+
+    if (message.type === "text_message") {
+      this.writeLock = true
+      void this.sendWithLock(() => window.emux!.voice.sendText(message.text))
+      return
+    }
+
+    this.writeLock = true
+    void this.sendWithLock(() =>
+      window.emux!.voice.sendMessage(message as unknown as Record<string, unknown>),
+    )
+  }
+
+  private async sendWithLock(sendFn: () => Promise<unknown>): Promise<void> {
+    try {
+      const result = (await sendFn()) as VoiceSendResult | undefined
+      if (result && !result.ok) {
+        this.options.onError?.({
+          code: result.error?.code ?? "voice_send_failed",
+          message: result.error?.message ?? "Voice message failed to send.",
+        })
+      }
+    } catch (err) {
+      this.options.onError?.({
+        code: "voice_send_error",
+        message: err instanceof Error ? err.message : "Voice message failed to send.",
       })
+    } finally {
+      this.writeLock = false
+      if (this.writeQueue.length > 0) {
+        this.flushQueue()
+      }
     }
   }
 
