@@ -69,8 +69,11 @@ export class TerminalIpcClient {
 
   private constructTarget(): string {
     const { session, window: windowId, pane } = this.options
-    if (pane) return `pane:${pane}`
-    if (windowId) return `window:${windowId}`
+    if (pane) {
+      if (windowId) return `${session}:${windowId}.${pane}`
+      return `${session}.${pane}`
+    }
+    if (windowId) return `${session}:${windowId}`
     return `session:${session}`
   }
 
@@ -187,6 +190,7 @@ export class TerminalIpcClient {
     }
 
     this.closed = true
+    this.connected = false
 
     if (this.outputHandler && window.emux?.terminal) {
       window.emux.terminal.offOutput(this.outputHandler as (message: unknown) => void)
@@ -203,17 +207,13 @@ export class TerminalIpcClient {
     }
 
     this.sessionId = null
-    this.connected = false
-
-    if (this.outputHandler) {
-      this.options.onClose?.()
-    }
     this.pendingMessages = []
   }
 
   private handleClose(): void {
     if (!this.closed) {
       this.closed = true
+      this.connected = false
       if (this.outputHandler && window.emux?.terminal) {
         window.emux.terminal.offOutput(this.outputHandler as (message: unknown) => void)
       }

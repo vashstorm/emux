@@ -283,9 +283,11 @@ describe("api client", () => {
     expect(result.schemaVersion).toBe(1)
   })
 
-  test("getConfig throws when emux unavailable", async () => {
+  test("getConfig returns default when emux unavailable", async () => {
     delete window.emux
-    await expect(getConfig()).rejects.toThrow("not available")
+    const result = await getConfig()
+    expect(result.schemaVersion).toBe(1)
+    expect(result.server.bind).toBe("127.0.0.1:7331")
   })
 
   test("getConfig normalizes config connection ids to targetName", async () => {

@@ -713,7 +713,7 @@ export function registerIpcHandlers(appState: AppState, mainWindow: BrowserWindo
     return ipcResultOk({ version: '0.1.0' })
   })
 
-  initTerminalIpc(mainWindow)
+  initTerminalIpc(mainWindow, appState.tmuxAdapter?.getPath())
   setupTerminalIpcHandlers()
 
   log.info('IPC handlers registered successfully')

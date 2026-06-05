@@ -11,9 +11,9 @@ import type { TerminalServerMessage } from '../../shared/ipc.js';
 let sessionManager: SessionManager | null = null;
 let mainWindowRef: BrowserWindow | null = null;
 
-export function initTerminalIpc(mainWindow: BrowserWindow): void {
+export function initTerminalIpc(mainWindow: BrowserWindow, tmuxPath?: string): void {
   mainWindowRef = mainWindow;
-  sessionManager = new SessionManager();
+  sessionManager = new SessionManager(tmuxPath);
 }
 
 export function getSessionManager(): SessionManager | null {

@@ -52,29 +52,24 @@ export const SidebarHeader = memo(function SidebarHeader({ activeView, onViewCha
             sx={{
               width: 22,
               height: 22,
-              borderRadius: "6px",
-              background: "var(--color-accent-gradient)",
               display: "flex",
               alignItems: "center",
               justifyContent: "center",
               flexShrink: 0,
-              boxShadow: (theme) =>
-                theme.palette.mode === "dark"
-                  ? "0 2px 8px rgba(107, 130, 245, 0.4)"
-                  : "0 2px 8px rgba(79, 107, 237, 0.3)",
             }}
           >
-            {/* W monogram — matches favicon design */}
-            <svg width="14" height="12" viewBox="0 0 14 12" fill="none">
-              <polyline
-                points="1,1.5 3.8,10.5 7,5.5 10.2,10.5 13,1.5"
-                fill="none"
-                stroke="white"
-                strokeWidth="2.2"
-                strokeLinecap="round"
-                strokeLinejoin="round"
-                strokeOpacity="0.95"
-              />
+            {/* E monogram — matches new transparent favicon design */}
+            <svg width="18" height="18" viewBox="0 0 1024 1024" fill="none">
+              <defs>
+                <linearGradient id="sidebar-brand-grad" x1="224" y1="200" x2="776" y2="824" gradientUnits="userSpaceOnUse">
+                  <stop offset="0%" stopColor="#6366f1" />
+                  <stop offset="100%" stopColor="#a855f7" />
+                </linearGradient>
+              </defs>
+              <polygon points="224,200 352,328 352,696 224,824" fill="url(#sidebar-brand-grad)" />
+              <polygon points="260,200 776,200 648,328 388,328" fill="url(#sidebar-brand-grad)" />
+              <polygon points="352,448 684,448 556,576 480,576" fill="url(#sidebar-brand-grad)" />
+              <polygon points="388,696 648,696 776,824 260,824" fill="url(#sidebar-brand-grad)" />
             </svg>
           </Box>
           <Typography

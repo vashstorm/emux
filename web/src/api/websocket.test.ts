@@ -55,14 +55,14 @@ describe("TerminalIpcClient", () => {
     const client = createClient()
     client.connect()
 
-    expect(mockEmux.attach).toHaveBeenCalledWith("conn-1", "pane:%1", undefined, undefined)
+    expect(mockEmux.attach).toHaveBeenCalledWith("conn-1", "dev:win-1.%1", undefined, undefined)
   })
 
   test("attaches with terminal dimensions", () => {
     const client = createClient({ rows: 40, cols: 120 })
     client.connect()
 
-    expect(mockEmux.attach).toHaveBeenCalledWith("conn-1", "pane:%1", 120, 40)
+    expect(mockEmux.attach).toHaveBeenCalledWith("conn-1", "dev:win-1.%1", 120, 40)
   })
 
   test("constructs window target correctly", () => {
@@ -75,7 +75,20 @@ describe("TerminalIpcClient", () => {
     })
     client.connect()
 
-    expect(mockEmux.attach).toHaveBeenCalledWith("conn-1", "window:@1", undefined, undefined)
+    expect(mockEmux.attach).toHaveBeenCalledWith("conn-1", "dev:@1", undefined, undefined)
+  })
+
+  test("constructs pane target with the session when no window is selected", () => {
+    const client = new TerminalIpcClient({
+      targetName: "conn-1",
+      session: "dev",
+      pane: "%2",
+      token: "secret",
+      onMessage: vi.fn(),
+    })
+    client.connect()
+
+    expect(mockEmux.attach).toHaveBeenCalledWith("conn-1", "dev.%2", undefined, undefined)
   })
 
   test("constructs session target correctly when no window/pane", () => {
@@ -188,7 +201,7 @@ describe("TerminalIpcClient", () => {
     expect(mockEmux.input).not.toHaveBeenCalled()
   })
 
-  test("close sends close IPC", async () => {
+  test("close sends close IPC without reporting an unexpected close", async () => {
     const onClose = vi.fn()
     const client = createClient({ onClose })
     client.connect()
@@ -198,7 +211,7 @@ describe("TerminalIpcClient", () => {
     client.close()
 
     expect(mockEmux.close).toHaveBeenCalledWith("session-1")
-    expect(onClose).toHaveBeenCalled()
+    expect(onClose).not.toHaveBeenCalled()
   })
 
   test("close removes output listener", async () => {
@@ -210,6 +223,19 @@ describe("TerminalIpcClient", () => {
     client.close()
 
     expect(mockEmux.offOutput).toHaveBeenCalled()
+  })
+
+  test("reports remote terminal close", async () => {
+    const onClose = vi.fn()
+    const client = createClient({ onClose })
+    client.connect()
+
+    await mockEmux.attach.mock.results[0]?.value
+
+    mockEmux._triggerOutput({ type: "close", sessionId: "session-1" })
+
+    expect(onClose).toHaveBeenCalledTimes(1)
+    expect(client.isConnected()).toBe(false)
   })
 
   test("isConnected returns false before connect", () => {
@@ -279,7 +305,7 @@ describe("TerminalIpcClient", () => {
 
     expect(mockEmux.close).toHaveBeenCalledWith("late-session")
     expect(onOpen).not.toHaveBeenCalled()
-    expect(onClose).toHaveBeenCalledTimes(1)
+    expect(onClose).not.toHaveBeenCalled()
   })
 })
 

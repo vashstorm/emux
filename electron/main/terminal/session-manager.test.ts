@@ -5,6 +5,7 @@
 
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { SessionManager } from './session-manager.js';
+import { TmuxAdapter } from '../tmux/adapter.js';
 
 vi.mock('../tmux/adapter.js', () => ({
   TmuxAdapter: vi.fn().mockImplementation(() => ({
@@ -38,6 +39,12 @@ describe('session-manager.ts', () => {
   });
 
   describe('attach', () => {
+    it('should pass configured tmux path to the adapter', () => {
+      new SessionManager('/usr/local/bin/tmux');
+
+      expect(TmuxAdapter).toHaveBeenLastCalledWith(undefined, '/usr/local/bin/tmux');
+    });
+
     it('should require targetName', async () => {
       await expect(manager.attach('', 'session')).rejects.toThrow('target name is required');
       await expect(manager.attach('  ', 'session')).rejects.toThrow('target name is required');
