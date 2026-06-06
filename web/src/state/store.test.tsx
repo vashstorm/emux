@@ -103,7 +103,7 @@ describe("useAppState", () => {
         <span data-testid="show-settings">{state.showSettingsPanel ? "true" : "false"}</span>
         <button
           data-testid="set-connections"
-          onClick={() => state.setConnections([{ targetName: "1", type: "local" }])}
+          onClick={() => state.setConnections([{ name: "1", type: "local" }])}
         >
           Set Connections
         </button>
@@ -210,7 +210,7 @@ describe("useAppState", () => {
         <button
           data-testid="set-pane"
           onClick={() =>
-            state.setSelectedPane({ targetName: "1", session: "s1", window: "w1", pane: "p1" })
+            state.setSelectedPane({ connectionName: "1", session: "s1", window: "w1", pane: "p1" })
           }
         >
           Set Pane
@@ -219,7 +219,7 @@ describe("useAppState", () => {
           data-testid="set-health"
           onClick={() =>
             state.setConnectionHealth({
-              "1": { targetName: "1", status: "online", checkedAt: "2024-01-01T00:00:00Z" },
+              "1": { name: "1", status: "online", checkedAt: "2024-01-01T00:00:00Z" },
             })
           }
         >
@@ -242,7 +242,7 @@ describe("useAppState", () => {
         <span data-testid="confirm-title">{state.confirmDialog?.title ?? "null"}</span>
         <span data-testid="selected-pane">
           {state.selectedPane
-            ? `${state.selectedPane.targetName}:${state.selectedPane.pane}`
+            ? `${state.selectedPane.connectionName}:${state.selectedPane.pane}`
             : "null"}
         </span>
         <span data-testid="health-status">{state.connectionHealth["1"]?.status ?? "null"}</span>
@@ -250,7 +250,7 @@ describe("useAppState", () => {
         <span data-testid="sessions-count">{(state.sessions["1"] ?? []).length}</span>
         <button
           data-testid="set-editing"
-          onClick={() => state.setEditingConnection({ targetName: "1", type: "local" })}
+          onClick={() => state.setEditingConnection({ name: "1", type: "local" })}
         >
           Set Editing
         </button>
@@ -807,7 +807,7 @@ describe("selection state exclusivity", () => {
         <button
           data-testid="set-pane"
           onClick={() =>
-            state.setSelectedPane({ targetName: "conn1", session: "s1", window: "w1", pane: "p1" })
+            state.setSelectedPane({ connectionName: "conn1", session: "s1", window: "w1", pane: "p1" })
           }
         >
           Set Pane

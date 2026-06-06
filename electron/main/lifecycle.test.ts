@@ -98,4 +98,23 @@ describe('lifecycle', () => {
 
     processOn.mockRestore()
   })
+
+  it('keeps packaged macOS app running after all windows close', async () => {
+    const { shouldQuitWhenAllWindowsClosed } = await import('./lifecycle.js')
+
+    expect(shouldQuitWhenAllWindowsClosed('darwin', true)).toBe(false)
+  })
+
+  it('quits development macOS app after all windows close', async () => {
+    const { shouldQuitWhenAllWindowsClosed } = await import('./lifecycle.js')
+
+    expect(shouldQuitWhenAllWindowsClosed('darwin', false)).toBe(true)
+  })
+
+  it('quits non-macOS app after all windows close', async () => {
+    const { shouldQuitWhenAllWindowsClosed } = await import('./lifecycle.js')
+
+    expect(shouldQuitWhenAllWindowsClosed('linux', true)).toBe(true)
+    expect(shouldQuitWhenAllWindowsClosed('win32', false)).toBe(true)
+  })
 })

@@ -5,7 +5,13 @@
 
 import type { ConfigStore } from "../config/store.js";
 import type { OmniConfig } from "../config/types.js";
-import { DashScopeClient, type DashScopeConfig, type DashScopeMessage } from "./client.js";
+import type { Skill } from "../../shared/types.js";
+import {
+  DashScopeClient,
+  type DashScopeConfig,
+  type DashScopeMessage,
+  type DashScopeTool,
+} from "./client.js";
 import {
   checkVoicePolicy,
   checkDestructiveActionConfirmation,
@@ -34,20 +40,43 @@ export interface VoiceExecutorEvents {
 
 const MAX_PENDING_CHUNKS = 50;
 const DEFAULT_BACKPRESSURE_MESSAGE = "voice backpressure - too many pending chunks";
+const DESTRUCTIVE_SKILLS = new Set([
+  "clear_ai_logs",
+  "cleanup_tmux_analysis",
+  "delete_project",
+  "delete_session",
+  "delete_window",
+  "kill_pane",
+  "send_to_pane",
+]);
+
+interface VoiceSkillProvider {
+  list(): Skill[];
+}
+
+interface VoiceSkillCatalog {
+  instructions: string;
+  tools: DashScopeTool[];
+  estimatedTokens: number;
+}
 
 export class VoiceExecutor extends EventEmitter {
   private configStore: ConfigStore | null = null;
+  private skillProvider: VoiceSkillProvider | null = null;
   private client: DashScopeClient | null = null;
   private currentSession: VoiceSession | null = null;
   private pendingChunks = 0;
   private audioBuffer: Uint8Array[] = [];
+  private pendingSkillUsageTokens = 0;
+  private emittedFunctionCallIds = new Set<string>();
 
   constructor() {
     super();
   }
 
-  configure(configStore: ConfigStore): void {
+  configure(configStore: ConfigStore, skillProvider?: VoiceSkillProvider): void {
     this.configStore = configStore;
+    this.skillProvider = skillProvider ?? null;
     this.configureAudit();
   }
 
@@ -66,6 +95,240 @@ export class VoiceExecutor extends EventEmitter {
 
   private emitOutput(event: Record<string, unknown>): void {
     this.emit("output", event);
+  }
+
+  private estimateTokenCount(text: string): number {
+    const compact = text.trim();
+    if (!compact) return 0;
+    return Math.max(1, Math.ceil(compact.length / 4));
+  }
+
+  private extractParametersFromPrompt(prompt: string): Record<string, unknown> | undefined {
+    const match = prompt.match(/```json\s*([\s\S]*?)```/i);
+    if (!match?.[1]) return undefined;
+
+    try {
+      const parsed = JSON.parse(match[1]) as unknown;
+      return parsed && typeof parsed === "object" && !Array.isArray(parsed)
+        ? (parsed as Record<string, unknown>)
+        : undefined;
+    } catch {
+      return undefined;
+    }
+  }
+
+  private skillToTool(skill: Skill): DashScopeTool {
+    const prompt = skill.fullPrompt ?? skill.description ?? "";
+    const parameters = this.extractParametersFromPrompt(prompt);
+    return {
+      type: "function",
+      function: {
+        name: skill.id,
+        description: skill.description || skill.name,
+        ...(parameters ? { parameters } : {}),
+      },
+    };
+  }
+
+  private buildSkillCatalog(): VoiceSkillCatalog {
+    const skills = (this.skillProvider?.list() ?? [])
+      .filter((skill) => skill.enabled)
+      .sort((a, b) => {
+        const fileCompare = (a.sourceFile ?? "").localeCompare(b.sourceFile ?? "");
+        if (fileCompare !== 0) return fileCompare;
+        return (a.sourceOrder ?? 0) - (b.sourceOrder ?? 0) || a.id.localeCompare(b.id);
+      });
+
+    const skillPrompts = skills
+      .map((skill) => {
+        const prompt = (skill.fullPrompt ?? skill.description ?? "").trim();
+        return [`Skill: ${skill.id}`, prompt].filter(Boolean).join("\n");
+      })
+      .filter(Boolean);
+
+    const instructions = [
+      "You are Emux's voice assistant for a local tmux desktop app.",
+      "Use the configured tools for UI navigation, tmux operations, projects, settings, and logs. Prefer tool calls over explaining an action when a matching skill exists.",
+      "Ask for confirmation before destructive or terminal-writing actions.",
+      ...skillPrompts,
+    ].join("\n\n");
+
+    const tools = skills.map((skill) => this.skillToTool(skill));
+    const estimatedTokens =
+      skills.length > 0 ? this.estimateTokenCount(JSON.stringify({ skillPrompts, tools })) : 0;
+    return { instructions, tools, estimatedTokens };
+  }
+
+  private asFiniteNumber(value: unknown): number | undefined {
+    const number = Number(value);
+    return Number.isFinite(number) ? number : undefined;
+  }
+
+  private readTokenDetail(usage: Record<string, unknown>, key: string): number | undefined {
+    const direct = this.asFiniteNumber(usage[key]);
+    if (direct !== undefined) return direct;
+
+    for (const detailsKey of ["input_tokens_details", "prompt_tokens_details"]) {
+      const details = usage[detailsKey];
+      if (details && typeof details === "object" && !Array.isArray(details)) {
+        const nested = this.asFiniteNumber((details as Record<string, unknown>)[key]);
+        if (nested !== undefined) return nested;
+      }
+    }
+
+    return undefined;
+  }
+
+  private buildTokenUsageEvent(usageRecord: Record<string, unknown>): Record<string, unknown> {
+    const inputTokens =
+      this.asFiniteNumber(usageRecord.input_tokens) ??
+      this.asFiniteNumber(usageRecord.prompt_tokens) ??
+      0;
+    const outputTokens =
+      this.asFiniteNumber(usageRecord.output_tokens) ??
+      this.asFiniteNumber(usageRecord.completion_tokens) ??
+      0;
+    const totalTokens =
+      this.asFiniteNumber(usageRecord.total_tokens) ?? inputTokens + outputTokens;
+    const cacheReadTokens =
+      this.readTokenDetail(usageRecord, "cache_read_input_tokens") ??
+      this.readTokenDetail(usageRecord, "cached_tokens") ??
+      0;
+    const skillTokens = Math.min(this.pendingSkillUsageTokens, inputTokens);
+    this.pendingSkillUsageTokens = 0;
+
+    return {
+      type: "token_usage",
+      usage: {
+        inputTokens,
+        outputTokens,
+        totalTokens,
+        skillTokens,
+        cacheReadTokens,
+      },
+    };
+  }
+
+  private parseFunctionArguments(raw: unknown): Record<string, unknown> {
+    if (raw && typeof raw === "object" && !Array.isArray(raw)) {
+      return raw as Record<string, unknown>;
+    }
+    if (typeof raw !== "string" || raw.trim() === "") {
+      return {};
+    }
+    try {
+      const parsed = JSON.parse(raw) as unknown;
+      return parsed && typeof parsed === "object" && !Array.isArray(parsed)
+        ? (parsed as Record<string, unknown>)
+        : {};
+    } catch {
+      return {};
+    }
+  }
+
+  private buildFunctionIntent(
+    skill: string,
+    rawArguments: unknown,
+    rawCallId: unknown
+  ): Record<string, unknown> | null {
+    if (!skill) return null;
+
+    const params = this.parseFunctionArguments(rawArguments);
+    const callId = typeof rawCallId === "string" && rawCallId.trim() ? rawCallId.trim() : undefined;
+    const dedupeKey = callId ?? `${skill}:${JSON.stringify(params)}`;
+    if (this.emittedFunctionCallIds.has(dedupeKey)) {
+      return null;
+    }
+    this.emittedFunctionCallIds.add(dedupeKey);
+
+    const confirmationRequired = DESTRUCTIVE_SKILLS.has(skill);
+    return {
+      type: "intent_received",
+      skill,
+      params,
+      confirmationRequired,
+      ...(callId ? { callId } : {}),
+      ...(confirmationRequired ? { confirmationId: randomHex(16) } : {}),
+    };
+  }
+
+  private extractFunctionIntent(message: DashScopeMessage): Record<string, unknown> | null {
+    if (message.type === "response.function_call_arguments.done") {
+      const skill = typeof message.name === "string" ? message.name : "";
+      return this.buildFunctionIntent(skill, message.arguments, message.call_id ?? message.callId);
+    }
+
+    if (message.type !== "response.done") {
+      return null;
+    }
+
+    const response = message.response;
+    const responseRecord =
+      response && typeof response === "object" && !Array.isArray(response)
+        ? (response as Record<string, unknown>)
+        : {};
+    const output = responseRecord.output;
+    if (!Array.isArray(output)) {
+      return null;
+    }
+
+    const functionCall = output.find(
+      (item): item is Record<string, unknown> =>
+        Boolean(item) &&
+        typeof item === "object" &&
+        !Array.isArray(item) &&
+        (item as Record<string, unknown>).type === "function_call",
+    );
+    const skill = typeof functionCall?.name === "string" ? functionCall.name : "";
+    return this.buildFunctionIntent(skill, functionCall?.arguments, functionCall?.call_id ?? functionCall?.callId);
+  }
+
+  private stringifyToolOutput(message: DashScopeMessage): string {
+    const record = message as Record<string, unknown>;
+    const payload = {
+      skill: typeof record.skill === "string" ? record.skill : "unknown",
+      success: typeof record.error === "string" ? false : true,
+      data: record.output ?? null,
+      error: typeof record.error === "string" ? record.error : undefined,
+    };
+    return JSON.stringify(payload);
+  }
+
+  private sendToolResult(message: DashScopeMessage): void {
+    if (!this.client) {
+      return;
+    }
+
+    const record = message as Record<string, unknown>;
+    const rawCallId = record.callId ?? record.call_id;
+    const callId = typeof rawCallId === "string" && rawCallId.trim() ? rawCallId.trim() : "";
+    const output = this.stringifyToolOutput(message);
+
+    if (callId) {
+      this.client.send({
+        type: "conversation.item.create",
+        item: {
+          type: "function_call_output",
+          call_id: callId,
+          output,
+        },
+      });
+    } else {
+      this.client.send({
+        type: "conversation.item.create",
+        item: {
+          type: "message",
+          role: "user",
+          content: [
+            {
+              type: "input_text",
+              text: `Emux tool result: ${output}`,
+            },
+          ],
+        },
+      });
+    }
+    this.client.createResponse();
   }
 
   private normalizeDashScopeMessage(message: DashScopeMessage): Record<string, unknown> | null {
@@ -105,18 +368,7 @@ export class VoiceExecutor extends EventEmitter {
         if (!usage || typeof usage !== "object" || Array.isArray(usage)) {
           return null;
         }
-        const usageRecord = usage as Record<string, unknown>;
-        const inputTokens = Number(usageRecord.input_tokens ?? 0);
-        const outputTokens = Number(usageRecord.output_tokens ?? 0);
-        const totalTokens = Number(usageRecord.total_tokens ?? inputTokens + outputTokens);
-        return {
-          type: "token_usage",
-          usage: {
-            inputTokens: Number.isFinite(inputTokens) ? inputTokens : 0,
-            outputTokens: Number.isFinite(outputTokens) ? outputTokens : 0,
-            totalTokens: Number.isFinite(totalTokens) ? totalTokens : 0,
-          },
-        };
+        return this.buildTokenUsageEvent(usage as Record<string, unknown>);
       }
       case "error": {
         const error = message.error;
@@ -179,6 +431,7 @@ export class VoiceExecutor extends EventEmitter {
     const conversationId = randomHex(16);
 
     this.client = new DashScopeClient();
+    this.emittedFunctionCallIds.clear();
 
     this.client.on("audio", (data: { type: "audio"; data: string }) => {
       this.emitOutput({ type: "audio_delta", pcm16Base64: data.data, sampleRate: 24000 });
@@ -195,6 +448,11 @@ export class VoiceExecutor extends EventEmitter {
     });
 
     this.client.on("message", (message: DashScopeMessage) => {
+      const intent = this.extractFunctionIntent(message);
+      if (intent) {
+        this.emitOutput(intent);
+      }
+
       const output = this.normalizeDashScopeMessage(message);
       if (!output) {
         return;
@@ -240,6 +498,14 @@ export class VoiceExecutor extends EventEmitter {
         vadEnabled: omni.vad_enabled,
         vadThreshold: omni.vad_threshold,
       };
+      const skillCatalog = this.buildSkillCatalog();
+      if (skillCatalog.instructions.trim()) {
+        dashscopeConfig.instructions = skillCatalog.instructions;
+      }
+      if (skillCatalog.tools.length > 0) {
+        dashscopeConfig.tools = skillCatalog.tools;
+      }
+      this.pendingSkillUsageTokens = skillCatalog.estimatedTokens;
 
       await this.client.connect(dashscopeConfig);
 
@@ -261,6 +527,7 @@ export class VoiceExecutor extends EventEmitter {
       }
       this.client?.close();
       this.client = null;
+      this.pendingSkillUsageTokens = 0;
       throw err;
     }
 
@@ -395,6 +662,9 @@ export class VoiceExecutor extends EventEmitter {
           },
         });
         break;
+      case "tool_result":
+        this.sendToolResult(message);
+        break;
       case "confirm_action":
       case "cancel_action":
         break;
@@ -422,6 +692,8 @@ export class VoiceExecutor extends EventEmitter {
     this.currentSession = null;
     this.pendingChunks = 0;
     this.audioBuffer = [];
+    this.pendingSkillUsageTokens = 0;
+    this.emittedFunctionCallIds.clear();
 
     voiceAuditLogger.logSessionStop(sessionId, conversationId, durationMs);
     log.info(`[VoiceExecutor] Session stopped: ${sessionId}`);

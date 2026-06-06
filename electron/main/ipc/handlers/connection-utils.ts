@@ -3,14 +3,15 @@ import type { ConnectionConfig } from '../../../shared/types.js'
 
 type CompatibleStoredConnection = StoredConnectionConfig & {
   targetName?: string
+  target_name?: string
   type?: string
   privateKeyPath?: string
   knownHostsPath?: string
 }
 
-export function getStoredConnectionTargetName(connection: StoredConnectionConfig): string {
+export function getStoredConnectionName(connection: StoredConnectionConfig): string {
   const compatible = connection as CompatibleStoredConnection
-  return compatible.targetName ?? compatible.id ?? ''
+  return compatible.name ?? compatible.target_name ?? compatible.targetName ?? ''
 }
 
 export function getStoredConnectionType(connection: StoredConnectionConfig): string {
@@ -19,27 +20,25 @@ export function getStoredConnectionType(connection: StoredConnectionConfig): str
 }
 
 export function toRendererConnection(connection: StoredConnectionConfig): ConnectionConfig {
-  const compatible = connection as CompatibleStoredConnection
-  const targetName = getStoredConnectionTargetName(connection)
+  const name = getStoredConnectionName(connection)
   return {
-    ...(compatible.id ? { id: compatible.id } : {}),
-    targetName,
+    name,
     type: getStoredConnectionType(connection),
-    ...(compatible.host ? { host: compatible.host } : {}),
-    ...(compatible.port ? { port: compatible.port } : {}),
-    ...(compatible.user ? { user: compatible.user } : {}),
-    ...((compatible.privateKeyPath ?? compatible.private_key_path)
-      ? { privateKeyPath: compatible.privateKeyPath ?? compatible.private_key_path }
+    ...(connection.host ? { host: connection.host } : {}),
+    ...(connection.port ? { port: connection.port } : {}),
+    ...(connection.user ? { user: connection.user } : {}),
+    ...(connection.private_key_path
+      ? { privateKeyPath: connection.private_key_path }
       : {}),
-    ...((compatible.knownHostsPath ?? compatible.known_hosts_path)
-      ? { knownHostsPath: compatible.knownHostsPath ?? compatible.known_hosts_path }
+    ...(connection.known_hosts_path
+      ? { knownHostsPath: connection.known_hosts_path }
       : {}),
   }
 }
 
 export function toStoredConnection(connection: ConnectionConfig): StoredConnectionConfig {
   return {
-    id: connection.id ?? connection.targetName,
+    name: connection.name,
     connection_type: connection.type,
     host: connection.host ?? '',
     port: connection.port ?? 0,

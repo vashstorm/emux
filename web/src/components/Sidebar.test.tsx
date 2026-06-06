@@ -46,7 +46,7 @@ describe("Sidebar session loading", () => {
   beforeEach(() => {
     vi.useRealTimers()
     vi.clearAllMocks()
-    mockListConnections.mockResolvedValue([{ targetName: "conn1", type: "local" }])
+    mockListConnections.mockResolvedValue([{ name: "conn1", type: "local" }])
     mockListConnectionHealth.mockResolvedValue([])
     mockAnalyzeSession.mockResolvedValue({
       targetName: "conn1",
@@ -383,7 +383,7 @@ describe("Sidebar session loading", () => {
 describe("session card attention rendering", () => {
   beforeEach(() => {
     vi.clearAllMocks()
-    mockListConnections.mockResolvedValue([{ targetName: "conn1", type: "local" }])
+    mockListConnections.mockResolvedValue([{ name: "conn1", type: "local" }])
     mockListConnectionHealth.mockResolvedValue([])
   })
 
@@ -446,7 +446,7 @@ describe("session card attention rendering", () => {
 describe("sidebar navigation and logs features", () => {
   beforeEach(() => {
     vi.clearAllMocks()
-    mockListConnections.mockResolvedValue([{ targetName: "conn1", type: "local" }])
+    mockListConnections.mockResolvedValue([{ name: "conn1", type: "local" }])
     mockListConnectionHealth.mockResolvedValue([])
     mockListWindows.mockResolvedValue({
       targetName: "conn1",
@@ -567,7 +567,7 @@ describe("sidebar navigation and logs features", () => {
 describe("Projects view", () => {
   beforeEach(() => {
     vi.useRealTimers()
-    mockListConnections.mockResolvedValue([{ targetName: "conn1", type: "local" }])
+    mockListConnections.mockResolvedValue([{ name: "conn1", type: "local" }])
     mockListConnectionHealth.mockResolvedValue([])
     mockFetchErrorLogs.mockResolvedValue({
       enabled: false,
@@ -846,7 +846,7 @@ describe("Projects view", () => {
           <span data-testid="selected-target-state">{selectedTargetName ?? "none"}</span>
           <span data-testid="selected-pane-state">
             {selectedPane
-              ? `${selectedPane.targetName}:${selectedPane.session}:${selectedPane.window}:${selectedPane.pane}`
+              ? `${selectedPane.connectionName}:${selectedPane.session}:${selectedPane.window}:${selectedPane.pane}`
               : "none"}
           </span>
         </>
@@ -913,7 +913,7 @@ describe("Projects view", () => {
           <span data-testid="selected-target-state">{selectedTargetName ?? "none"}</span>
           <span data-testid="selected-pane-state">
             {selectedPane
-              ? `${selectedPane.targetName}:${selectedPane.session}:${selectedPane.window}:${selectedPane.pane}`
+              ? `${selectedPane.connectionName}:${selectedPane.session}:${selectedPane.window}:${selectedPane.pane}`
               : "none"}
           </span>
         </>
@@ -945,7 +945,7 @@ describe("Projects view", () => {
 describe("Session Card Icons and Association Confirmation", () => {
   beforeEach(() => {
     vi.clearAllMocks()
-    mockListConnections.mockResolvedValue([{ targetName: "conn1", type: "local" }])
+    mockListConnections.mockResolvedValue([{ name: "conn1", type: "local" }])
     mockListConnectionHealth.mockResolvedValue([])
     mockFetchErrorLogs.mockResolvedValue({
       enabled: false,
@@ -1098,7 +1098,7 @@ describe("visibility gating for sidebar polling", () => {
   beforeEach(() => {
     vi.useFakeTimers()
     vi.clearAllMocks()
-    mockListConnections.mockResolvedValue([{ targetName: "conn1", type: "local" }])
+    mockListConnections.mockResolvedValue([{ name: "conn1", type: "local" }])
     mockListConnectionHealth.mockResolvedValue([])
     mockListSessions.mockResolvedValue({
       targetName: "conn1",

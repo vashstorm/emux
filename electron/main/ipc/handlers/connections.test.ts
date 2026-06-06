@@ -34,8 +34,8 @@ describe("Connections Handlers", () => {
   describe("connections:list", () => {
     it("should return list of connections", async () => {
       const connections = [
-        { targetName: "local", type: "local" },
-        { targetName: "dev", type: "local" },
+        { name: "local", type: "local" },
+        { name: "dev", type: "local" },
       ]
       mockConfigStore.snapshot.mockReturnValue({ connections })
 
@@ -69,21 +69,21 @@ describe("Connections Handlers", () => {
 
   describe("connections:get", () => {
     it("should return connection by name", async () => {
-      const connections = [{ targetName: "local", type: "local" }]
+      const connections = [{ name: "local", type: "local" }]
       mockConfigStore.snapshot.mockReturnValue({ connections })
 
       const handlers = createConnectionsHandlers(appState)
-      const result = await handlers["connections:get"]({ targetName: "local" })
+      const result = await handlers["connections:get"]({ name: "local" })
 
       expect(result.ok).toBe(true)
-      expect(result.data.targetName).toBe("local")
+      expect(result.data.name).toBe("local")
     })
 
     it("should return not_found when connection not found", async () => {
       mockConfigStore.snapshot.mockReturnValue({ connections: [] })
 
       const handlers = createConnectionsHandlers(appState)
-      const result = await handlers["connections:get"]({ targetName: "missing" })
+      const result = await handlers["connections:get"]({ name: "missing" })
 
       expect(result.ok).toBe(false)
       expect(result.error.code).toBe("not_found")
@@ -95,26 +95,26 @@ describe("Connections Handlers", () => {
       mockConfigStore.snapshot.mockReturnValue({ connections: [] })
 
       const handlers = createConnectionsHandlers(appState)
-      const result = await handlers["connections:create"]({ targetName: "new-conn", type: "local" })
+      const result = await handlers["connections:create"]({ name: "new-conn", type: "local" })
 
       expect(result.ok).toBe(true)
-      expect(result.data.targetName).toBe("new-conn")
+      expect(result.data.name).toBe("new-conn")
       expect(result.data.type).toBe("local")
     })
 
     it("should return error for non-local connection", async () => {
       const handlers = createConnectionsHandlers(appState)
-      const result = await handlers["connections:create"]({ targetName: "ssh-conn", type: "ssh" })
+      const result = await handlers["connections:create"]({ name: "ssh-conn", type: "ssh" })
 
       expect(result.ok).toBe(false)
       expect(result.error.code).toBe("bad_request")
     })
 
     it("should return conflict when connection exists", async () => {
-      mockConfigStore.snapshot.mockReturnValue({ connections: [{ targetName: "existing", type: "local" }] })
+      mockConfigStore.snapshot.mockReturnValue({ connections: [{ name: "existing", type: "local" }] })
 
       const handlers = createConnectionsHandlers(appState)
-      const result = await handlers["connections:create"]({ targetName: "existing", type: "local" })
+      const result = await handlers["connections:create"]({ name: "existing", type: "local" })
 
       expect(result.ok).toBe(false)
       expect(result.error.code).toBe("conflict")
@@ -123,11 +123,11 @@ describe("Connections Handlers", () => {
 
   describe("connections:update", () => {
     it("should update existing connection", async () => {
-      const connections = [{ targetName: "local", type: "local" }]
+      const connections = [{ name: "local", type: "local" }]
       mockConfigStore.snapshot.mockReturnValue({ connections })
 
       const handlers = createConnectionsHandlers(appState)
-      const result = await handlers["connections:update"]({ targetName: "local", type: "local" })
+      const result = await handlers["connections:update"]({ name: "local", type: "local" })
 
       expect(result.ok).toBe(true)
     })
@@ -136,7 +136,7 @@ describe("Connections Handlers", () => {
       mockConfigStore.snapshot.mockReturnValue({ connections: [] })
 
       const handlers = createConnectionsHandlers(appState)
-      const result = await handlers["connections:update"]({ targetName: "missing", type: "local" })
+      const result = await handlers["connections:update"]({ name: "missing", type: "local" })
 
       expect(result.ok).toBe(false)
       expect(result.error.code).toBe("not_found")
@@ -145,11 +145,11 @@ describe("Connections Handlers", () => {
 
   describe("connections:delete", () => {
     it("should delete connection", async () => {
-      const connections = [{ targetName: "to-delete", type: "local" }]
+      const connections = [{ name: "to-delete", type: "local" }]
       mockConfigStore.snapshot.mockReturnValue({ connections })
 
       const handlers = createConnectionsHandlers(appState)
-      const result = await handlers["connections:delete"]({ targetName: "to-delete" })
+      const result = await handlers["connections:delete"]({ name: "to-delete" })
 
       expect(result.ok).toBe(true)
     })
@@ -158,7 +158,7 @@ describe("Connections Handlers", () => {
       mockConfigStore.snapshot.mockReturnValue({ connections: [] })
 
       const handlers = createConnectionsHandlers(appState)
-      const result = await handlers["connections:delete"]({ targetName: "missing" })
+      const result = await handlers["connections:delete"]({ name: "missing" })
 
       expect(result.ok).toBe(false)
       expect(result.error.code).toBe("not_found")
@@ -168,7 +168,7 @@ describe("Connections Handlers", () => {
   describe("connections:health", () => {
     beforeEach(() => {
       mockConfigStore.snapshot.mockReturnValue({
-        connections: [{ targetName: "local", type: "local" }],
+        connections: [{ name: "local", type: "local" }],
       })
     })
 
@@ -176,7 +176,7 @@ describe("Connections Handlers", () => {
       mockTmuxAdapter.listSessions.mockResolvedValue([{ name: "test" }])
 
       const handlers = createConnectionsHandlers(appState)
-      const result = await handlers["connections:health"]({ targetName: "local" })
+      const result = await handlers["connections:health"]({ name: "local" })
 
       expect(result.ok).toBe(true)
       expect(result.data.alive).toBe(true)
@@ -185,7 +185,7 @@ describe("Connections Handlers", () => {
 
     it("should return error for non-local connection", async () => {
       const handlers = createConnectionsHandlers(appState)
-      const result = await handlers["connections:health"]({ targetName: "ssh" })
+      const result = await handlers["connections:health"]({ name: "ssh" })
 
       expect(result.ok).toBe(false)
       expect(result.error.code).toBe("bad_request")
@@ -196,8 +196,8 @@ describe("Connections Handlers", () => {
     it("should return health for all connections", async () => {
       mockConfigStore.snapshot.mockReturnValue({
         connections: [
-          { targetName: "local1", type: "local" },
-          { targetName: "local2", type: "local" },
+          { name: "local1", type: "local" },
+          { name: "local2", type: "local" },
         ],
       })
       mockTmuxAdapter.listSessions.mockResolvedValue([{ name: "test" }])

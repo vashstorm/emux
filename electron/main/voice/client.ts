@@ -14,11 +14,22 @@ export interface DashScopeConfig {
   voice?: string | null;
   vadEnabled?: boolean;
   vadThreshold?: number;
+  instructions?: string;
+  tools?: DashScopeTool[];
 }
 
 export interface DashScopeMessage {
   type: string;
   [key: string]: unknown;
+}
+
+export interface DashScopeTool {
+  type: "function";
+  function: {
+    name: string;
+    description?: string;
+    parameters?: Record<string, unknown>;
+  };
 }
 
 export interface DashScopeAudioChunk {
@@ -156,6 +167,13 @@ export class DashScopeClient extends EventEmitter {
           : null,
       },
     };
+    const session = sessionUpdate.session as Record<string, unknown>;
+    if (config.instructions?.trim()) {
+      session.instructions = config.instructions.trim();
+    }
+    if (config.tools && config.tools.length > 0) {
+      session.tools = config.tools;
+    }
     this.send(sessionUpdate);
   }
 

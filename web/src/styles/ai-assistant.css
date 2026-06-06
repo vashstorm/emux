@@ -430,6 +430,10 @@
   background: var(--color-accent-gradient);
 }
 
+.voice-token-visual-bar .skills-segment {
+  background: var(--color-warning);
+}
+
 .voice-token-visual-bar .output-segment {
   background: linear-gradient(135deg, #a855f7 0%, #d946ef 100%);
 }
@@ -457,6 +461,10 @@
 
 .voice-token-visual-bar .input-legend .legend-dot {
   background: var(--color-accent);
+}
+
+.voice-token-visual-bar .skills-legend .legend-dot {
+  background: var(--color-warning);
 }
 
 .voice-token-visual-bar .output-legend .legend-dot {
@@ -508,8 +516,16 @@
   background: var(--color-accent);
 }
 
+.voice-token-table .skills-dot {
+  background: var(--color-warning);
+}
+
 .voice-token-table .output-dot {
   background: #a855f7;
+}
+
+.voice-token-table .cache-dot {
+  background: var(--color-success);
 }
 
 .voice-token-table .table-row-total td {

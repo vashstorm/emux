@@ -21,11 +21,11 @@
 
   "connections": [
     {
-      "id": "local-dev",
+      "name": "local-dev",
       "type": "local"
     },
     {
-      "id": "remote-prod",
+      "name": "remote-prod",
       "type": "ssh",
       "host": "example.com",
       "port": 22,

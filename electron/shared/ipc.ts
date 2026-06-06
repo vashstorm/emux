@@ -135,10 +135,10 @@ export type ConfigUpdatePayload = Partial<AppConfig>;
 
 export type ConnectionsListPayload = void;
 export type ConnectionsCreatePayload = ConnectionConfig;
-export type ConnectionsGetPayload = { targetName: string };
+export type ConnectionsGetPayload = { name: string };
 export type ConnectionsUpdatePayload = ConnectionConfig;
-export type ConnectionsDeletePayload = { targetName: string };
-export type ConnectionsHealthPayload = { targetName: string };
+export type ConnectionsDeletePayload = { name: string };
+export type ConnectionsHealthPayload = { name: string };
 export type ConnectionsListHealthPayload = void;
 
 export type SessionsListPayload = { targetName: string };

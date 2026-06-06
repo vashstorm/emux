@@ -8,7 +8,7 @@ export function TmuxWarning() {
   }
 
   const selectedConnection = connections.find(
-    (connection) => connection.targetName === selectedTargetName,
+    (connection) => connection.name === selectedTargetName,
   )
   if (selectedConnection?.type !== "local") {
     return null

@@ -102,8 +102,7 @@ export const TerminalServerMessageSchema = z.discriminatedUnion("type", [
  * Connection Config Schema
  */
 export const ConnectionConfigSchema = z.object({
-  id: z.string().optional(),
-  targetName: z.string(),
+  name: z.string().min(1, "Connection name is required"),
   type: z.string(),
   host: z.string().optional(),
   port: z.number().int().positive().optional(),

@@ -108,6 +108,15 @@ export interface VoiceSessionContextMessage extends OmniClientMessageBase {
   connectionType?: string
 }
 
+/** Return a local tool execution result to the realtime model */
+export interface VoiceToolResultMessage extends OmniClientMessageBase {
+  type: "tool_result"
+  skill: string
+  callId?: string
+  output?: unknown
+  error?: string
+}
+
 /** Confirm a pending dangerous action */
 export interface VoiceConfirmActionMessage extends OmniClientMessageBase {
   type: "confirm_action"
@@ -140,6 +149,7 @@ export type OmniClientMessage =
   | VoiceAudioFrameMessage
   | VoiceTextMessage
   | VoiceSessionContextMessage
+  | VoiceToolResultMessage
   | VoiceConfirmActionMessage
   | VoiceCancelActionMessage
   | VoiceStopListeningMessage
@@ -185,6 +195,7 @@ export interface VoiceIntentReceivedEvent extends OmniServerEventBase {
   skill: string
   params: Record<string, unknown>
   confirmationRequired: boolean
+  callId?: string
   confirmationId?: string
 }
 
@@ -226,6 +237,8 @@ export interface VoiceTokenUsage {
   inputTokens: number
   outputTokens: number
   totalTokens: number
+  skillTokens?: number
+  cacheReadTokens?: number
 }
 
 /** Incremental usage event sent after a model response completes */
@@ -257,6 +270,7 @@ const CLIENT_MESSAGE_TYPES = [
   "audio_frame",
   "text_message",
   "session_context",
+  "tool_result",
   "confirm_action",
   "cancel_action",
   "stop_listening",

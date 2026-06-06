@@ -4,7 +4,13 @@ import { join } from 'path'
 import { createMainWindow } from './window.js'
 import { registerIpcHandlers } from './ipc-handlers.js'
 import { initializeAppState, setConfigStore, setTmuxAdapter, setStorage, getAppState } from './app-state.js'
-import { setupGracefulShutdown, registerCleanupHandler, closeAllTerminalSessions, closeDatabase } from './lifecycle.js'
+import {
+  setupGracefulShutdown,
+  registerCleanupHandler,
+  closeAllTerminalSessions,
+  closeDatabase,
+  shouldQuitWhenAllWindowsClosed,
+} from './lifecycle.js'
 import { loadConfig } from './config/store.js'
 import { TmuxAdapter } from './tmux/adapter.js'
 import { openDatabase } from './storage/db.js'
@@ -69,7 +75,7 @@ app.whenReady().then(async () => {
 
     const omniHistoryRepo = new OmniHistoryRepository(dbConnection)
     voiceHistoryService.setRepository(omniHistoryRepo)
-    voiceExecutor.configure(configStore)
+    voiceExecutor.configure(configStore, skillService)
     log.info('Voice services initialized')
 
     mainWindow = createMainWindow()
@@ -109,7 +115,7 @@ app.whenReady().then(async () => {
 
 app.on('window-all-closed', () => {
   log.info('All windows closed')
-  if (process.platform !== 'darwin') {
+  if (shouldQuitWhenAllWindowsClosed(process.platform, app.isPackaged)) {
     app.quit()
   }
 })

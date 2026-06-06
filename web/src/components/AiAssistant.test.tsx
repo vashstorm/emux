@@ -28,11 +28,14 @@ vi.mock("../api/client.js", () => ({
   getConfig: vi.fn(),
   getOmniHistory: vi.fn(),
   clearOmniHistory: vi.fn().mockResolvedValue(undefined),
+  createSession: vi.fn(),
   getProject: vi.fn(),
+  killSession: vi.fn(),
   listPanes: vi.fn(),
   listProjects: vi.fn(),
   listSessions: vi.fn(),
   listWindows: vi.fn(),
+  renameSession: vi.fn(),
 }))
 
 vi.mock("../api/voiceClient.js", () => ({
@@ -91,6 +94,27 @@ beforeEach(() => {
     data: { granted: true },
   })
   vi.mocked(client.clearOmniHistory).mockClear()
+  vi.mocked(client.createSession).mockClear()
+  vi.mocked(client.killSession).mockClear()
+  vi.mocked(client.renameSession).mockClear()
+  vi.mocked(client.createSession).mockResolvedValue({
+    targetName: "local",
+    operation: "create_session",
+    mode: "local",
+    status: "ok",
+  })
+  vi.mocked(client.killSession).mockResolvedValue({
+    targetName: "local",
+    operation: "delete_session",
+    mode: "local",
+    status: "ok",
+  })
+  vi.mocked(client.renameSession).mockResolvedValue({
+    targetName: "local",
+    operation: "rename_session",
+    mode: "local",
+    status: "ok",
+  })
   vi.mocked(client.getConfig).mockResolvedValue({
     schemaVersion: 1,
     path: ".",
@@ -225,16 +249,19 @@ function renderWithStateSetup(effectFn: (ctx: ReturnType<typeof useAppState>) =>
 }
 
 function StateProbe() {
-  const { selectedPane, selectedProject, showSettingsPanel } = useAppState()
+  const { selectedPane, selectedProject, showSettingsPanel, sessions } = useAppState()
   return (
     <>
       <div data-testid="selected-pane">
         {selectedPane
-          ? `${selectedPane.targetName}/${selectedPane.session}/${selectedPane.window ?? ""}/${selectedPane.pane ?? ""}`
+          ? `${selectedPane.connectionName}/${selectedPane.session}/${selectedPane.window ?? ""}/${selectedPane.pane ?? ""}`
           : "none"}
       </div>
       <div data-testid="selected-project">{selectedProject?.id ?? "none"}</div>
       <div data-testid="show-settings">{showSettingsPanel ? "true" : "false"}</div>
+      <div data-testid="local-sessions">
+        {(sessions.local ?? []).map((session) => session.name).join(",")}
+      </div>
     </>
   )
 }
@@ -429,16 +456,22 @@ describe("AiAssistant", () => {
     act(() => {
       voiceClientMocks.onMessage?.({
         type: "token_usage",
-        usage: { inputTokens: 120, outputTokens: 35, totalTokens: 155 },
+        usage: { inputTokens: 120, outputTokens: 35, totalTokens: 155, skillTokens: 40, cacheReadTokens: 12 },
       })
       voiceClientMocks.onMessage?.({
         type: "token_usage",
-        usage: { inputTokens: 1000, outputTokens: 250, totalTokens: 1250 },
+        usage: { inputTokens: 1000, outputTokens: 250, totalTokens: 1250, skillTokens: 220, cacheReadTokens: 88 },
       })
     })
 
     expect(screen.getByTestId("ai-token-meter")).toHaveTextContent("Total 1,405")
     expect(screen.getByTestId("ai-token-meter")).toHaveTextContent("Last 1,250")
+
+    fireEvent.click(screen.getByTestId("ai-token-meter"))
+    expect(screen.getByText("Skills")).toBeInTheDocument()
+    expect(screen.getByText("Cache Read")).toBeInTheDocument()
+    expect(screen.getByText("260")).toBeInTheDocument()
+    expect(screen.getByText("100")).toBeInTheDocument()
   })
 
   test("shows mic disabled message when microphoneDisabled is true", async () => {
@@ -743,9 +776,9 @@ describe("AiAssistant", () => {
 
   test("sends current connection context before typed text messages", () => {
     renderWithStateSetup((ctx) => {
-      ctx.setConnections([{ id: "local", targetName: "local", type: "local" }])
+      ctx.setConnections([{ name: "local", type: "local" }])
       ctx.setSelectedTargetName("local")
-      ctx.setSelectedPane({ targetName: "local", session: "main", window: "@1", pane: "%2" })
+      ctx.setSelectedPane({ connectionName: "local", session: "main", window: "@1", pane: "%2" })
       ctx.setOmniStatus("idle")
     })
 
@@ -772,7 +805,7 @@ describe("AiAssistant", () => {
 
   test("navigates to a specific session from navigate_frontend intent", async () => {
     renderWithStateSetupAndProbe((ctx) => {
-      ctx.setConnections([{ id: "local", targetName: "local", type: "local" }])
+      ctx.setConnections([{ name: "local", type: "local" }])
       ctx.setSelectedTargetName("local")
       ctx.setOmniStatus("idle")
     })
@@ -800,7 +833,7 @@ describe("AiAssistant", () => {
 
   test("opens a specific project from navigate_frontend intent", async () => {
     renderWithStateSetupAndProbe((ctx) => {
-      ctx.setConnections([{ id: "local", targetName: "local", type: "local" }])
+      ctx.setConnections([{ name: "local", type: "local" }])
       ctx.setSelectedTargetName("local")
       ctx.setOmniStatus("idle")
     })
@@ -827,9 +860,9 @@ describe("AiAssistant", () => {
 
   test("sends context when get_current_focus intent arrives", () => {
     renderWithStateSetup((ctx) => {
-      ctx.setConnections([{ id: "local", targetName: "local", type: "local" }])
+      ctx.setConnections([{ name: "local", type: "local" }])
       ctx.setSelectedTargetName("local")
-      ctx.setSelectedPane({ targetName: "local", session: "main", window: "@1", pane: "%2" })
+      ctx.setSelectedPane({ connectionName: "local", session: "main", window: "@1", pane: "%2" })
       ctx.setOmniStatus("idle")
     })
 
@@ -857,6 +890,163 @@ describe("AiAssistant", () => {
         pane: "%2",
       },
       connectionType: "local",
+    })
+  })
+
+  test("executes list_sessions intent with the real sessions API and returns tool result", async () => {
+    vi.mocked(client.listSessions).mockResolvedValueOnce({
+      targetName: "local",
+      mode: "local",
+      data: [
+        { name: "emux", attached: false, windowCount: 1 },
+        { name: "toa", attached: true, windowCount: 2 },
+      ],
+    })
+
+    renderWithStateSetupAndProbe((ctx) => {
+      ctx.setConnections([{ name: "local", type: "local" }])
+      ctx.setSelectedTargetName("local")
+      ctx.setOmniStatus("idle")
+    })
+
+    fireEvent.change(screen.getByRole("textbox", { name: "Message AI Assistant" }), {
+      target: { value: "show sessions" },
+    })
+    fireEvent.click(screen.getByRole("button", { name: "Send message" }))
+    voiceClientMocks.send.mockClear()
+
+    act(() => {
+      voiceClientMocks.onMessage?.({
+        type: "intent_received",
+        skill: "list_sessions",
+        params: { target_name: "local" },
+        confirmationRequired: false,
+        callId: "call-1",
+      })
+    })
+
+    await waitFor(() => {
+      expect(screen.getByTestId("local-sessions")).toHaveTextContent("emux,toa")
+    })
+    expect(client.listSessions).toHaveBeenCalledWith("local")
+    expect(voiceClientMocks.send).toHaveBeenCalledWith({
+      type: "tool_result",
+      skill: "list_sessions",
+      callId: "call-1",
+      output: {
+        targetName: "local",
+        count: 2,
+        sessions: [
+          { name: "emux", attached: false, windowCount: 1 },
+          { name: "toa", attached: true, windowCount: 2 },
+        ],
+      },
+    })
+  })
+
+  test("executes create_session intent immediately and returns tool result", async () => {
+    vi.mocked(client.listSessions).mockResolvedValueOnce({
+      targetName: "local",
+      mode: "local",
+      data: [{ name: "pp", attached: false, windowCount: 1 }],
+    })
+
+    renderWithStateSetupAndProbe((ctx) => {
+      ctx.setConnections([{ name: "local", type: "local" }])
+      ctx.setSelectedTargetName("local")
+      ctx.setOmniStatus("idle")
+    })
+
+    fireEvent.change(screen.getByRole("textbox", { name: "Message AI Assistant" }), {
+      target: { value: "新建一个名叫 pp 的新 session" },
+    })
+    fireEvent.click(screen.getByRole("button", { name: "Send message" }))
+    voiceClientMocks.send.mockClear()
+
+    act(() => {
+      voiceClientMocks.onMessage?.({
+        type: "intent_received",
+        skill: "create_session",
+        params: { target_name: "local", session_name: "pp" },
+        confirmationRequired: false,
+        callId: "call-create",
+      })
+    })
+
+    await waitFor(() => {
+      expect(screen.getByTestId("local-sessions")).toHaveTextContent("pp")
+    })
+    expect(client.createSession).toHaveBeenCalledWith("local", "pp")
+    expect(client.listSessions).toHaveBeenCalledWith("local")
+    expect(voiceClientMocks.send).toHaveBeenCalledWith({
+      type: "tool_result",
+      skill: "create_session",
+      callId: "call-create",
+      output: {
+        targetName: "local",
+        operation: {
+          targetName: "local",
+          operation: "create_session",
+          mode: "local",
+          status: "ok",
+        },
+        count: 1,
+        sessions: [{ name: "pp", attached: false, windowCount: 1 }],
+      },
+    })
+  })
+
+  test("executes sessions.create backend route intent and returns tool result", async () => {
+    vi.mocked(client.listSessions).mockResolvedValueOnce({
+      targetName: "local",
+      mode: "local",
+      data: [{ name: "pp", attached: false, windowCount: 1 }],
+    })
+
+    renderWithStateSetupAndProbe((ctx) => {
+      ctx.setConnections([{ name: "local", type: "local" }])
+      ctx.setSelectedTargetName("local")
+      ctx.setOmniStatus("idle")
+    })
+
+    fireEvent.change(screen.getByRole("textbox", { name: "Message AI Assistant" }), {
+      target: { value: "新建一个名叫 pp 的新 session" },
+    })
+    fireEvent.click(screen.getByRole("button", { name: "Send message" }))
+    voiceClientMocks.send.mockClear()
+
+    act(() => {
+      voiceClientMocks.onMessage?.({
+        type: "intent_received",
+        skill: "invoke_backend_route",
+        params: {
+          route_id: "sessions.create",
+          params: { target_name: "local", session_name: "pp" },
+        },
+        confirmationRequired: false,
+        callId: "call-route-create",
+      })
+    })
+
+    await waitFor(() => {
+      expect(client.createSession).toHaveBeenCalledWith("local", "pp")
+    })
+    expect(voiceClientMocks.send).toHaveBeenCalledWith({
+      type: "tool_result",
+      skill: "invoke_backend_route",
+      callId: "call-route-create",
+      output: {
+        routeId: "sessions.create",
+        targetName: "local",
+        operation: {
+          targetName: "local",
+          operation: "create_session",
+          mode: "local",
+          status: "ok",
+        },
+        count: 1,
+        sessions: [{ name: "pp", attached: false, windowCount: 1 }],
+      },
     })
   })
 
@@ -892,6 +1082,9 @@ describe("AiAssistant", () => {
     })
 
     expect(client.clearOmniHistory).toHaveBeenCalledOnce()
+    await waitFor(() => {
+      expect(voiceClientMocks.close).toHaveBeenCalledOnce()
+    })
     await screen.findByText("Ask AI with your voice")
     expect(screen.queryByText("old message")).not.toBeInTheDocument()
     expect(screen.queryByText("new chat")).not.toBeInTheDocument()

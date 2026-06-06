@@ -94,13 +94,13 @@ describe("round-trip: formatWorkspaceUrl -> parseWorkspaceUrl", () => {
 describe("toSelectedPane", () => {
   test("maps WorkspaceLocation fields correctly", () => {
     expect(toSelectedPane({ connection: "my-connection", session: "emux" })).toEqual({
-      targetName: "my-connection",
+      connectionName: "my-connection",
       session: "emux",
     })
     expect(
       toSelectedPane({ connection: "conn1", session: "sess1", window: "@5", pane: "%10" }),
     ).toEqual({
-      targetName: "conn1",
+      connectionName: "conn1",
       session: "sess1",
       window: "@5",
       pane: "%10",
@@ -110,12 +110,12 @@ describe("toSelectedPane", () => {
 
 describe("fromSelectedPane", () => {
   test("maps SelectedPane fields correctly", () => {
-    expect(fromSelectedPane({ targetName: "my-connection", session: "emux" })).toEqual({
+    expect(fromSelectedPane({ connectionName: "my-connection", session: "emux" })).toEqual({
       connection: "my-connection",
       session: "emux",
     })
     expect(
-      fromSelectedPane({ targetName: "conn1", session: "sess1", window: "@5", pane: "%10" }),
+      fromSelectedPane({ connectionName: "conn1", session: "sess1", window: "@5", pane: "%10" }),
     ).toEqual({
       connection: "conn1",
       session: "sess1",
@@ -131,45 +131,45 @@ describe("fromSelectedPane", () => {
 
 describe("getWorkspaceHistoryAction", () => {
   test("returns push for navigation changes", () => {
-    const next: SelectedPane = { targetName: "local", session: "emux" }
+    const next: SelectedPane = { connectionName: "local", session: "emux" }
     expect(getWorkspaceHistoryAction(null, next)).toBe("push")
 
-    const a: SelectedPane = { targetName: "local", session: "session1" }
-    const b: SelectedPane = { targetName: "local", session: "session2" }
+    const a: SelectedPane = { connectionName: "local", session: "session1" }
+    const b: SelectedPane = { connectionName: "local", session: "session2" }
     expect(getWorkspaceHistoryAction(a, b)).toBe("push")
 
-    const c: SelectedPane = { targetName: "conn1", session: "session1" }
-    const d: SelectedPane = { targetName: "conn2", session: "session1" }
+    const c: SelectedPane = { connectionName: "conn1", session: "session1" }
+    const d: SelectedPane = { connectionName: "conn2", session: "session1" }
     expect(getWorkspaceHistoryAction(c, d)).toBe("push")
 
-    const e: SelectedPane = { targetName: "local", session: "emux", window: "@1" }
-    const f: SelectedPane = { targetName: "local", session: "emux", window: "@2" }
+    const e: SelectedPane = { connectionName: "local", session: "emux", window: "@1" }
+    const f: SelectedPane = { connectionName: "local", session: "emux", window: "@2" }
     expect(getWorkspaceHistoryAction(e, f)).toBe("push")
 
-    const g: SelectedPane = { targetName: "local", session: "emux" }
-    const h: SelectedPane = { targetName: "local", session: "emux", window: "@1" }
+    const g: SelectedPane = { connectionName: "local", session: "emux" }
+    const h: SelectedPane = { connectionName: "local", session: "emux", window: "@1" }
     expect(getWorkspaceHistoryAction(g, h)).toBe("push")
 
-    const i: SelectedPane = { targetName: "local", session: "emux", window: "@1" }
-    const j: SelectedPane = { targetName: "local", session: "emux" }
+    const i: SelectedPane = { connectionName: "local", session: "emux", window: "@1" }
+    const j: SelectedPane = { connectionName: "local", session: "emux" }
     expect(getWorkspaceHistoryAction(i, j)).toBe("push")
   })
 
   test("returns replace for null or same-session pane changes", () => {
-    const prev: SelectedPane = { targetName: "local", session: "emux" }
+    const prev: SelectedPane = { connectionName: "local", session: "emux" }
     expect(getWorkspaceHistoryAction(prev, null)).toBe("replace")
     expect(getWorkspaceHistoryAction(null, null)).toBe("replace")
 
-    const a: SelectedPane = { targetName: "local", session: "emux", window: "@1", pane: "%1" }
-    const b: SelectedPane = { targetName: "local", session: "emux", window: "@1", pane: "%2" }
+    const a: SelectedPane = { connectionName: "local", session: "emux", window: "@1", pane: "%1" }
+    const b: SelectedPane = { connectionName: "local", session: "emux", window: "@1", pane: "%2" }
     expect(getWorkspaceHistoryAction(a, b)).toBe("replace")
 
-    const c: SelectedPane = { targetName: "local", session: "emux", window: "@1" }
-    const d: SelectedPane = { targetName: "local", session: "emux", window: "@1", pane: "%1" }
+    const c: SelectedPane = { connectionName: "local", session: "emux", window: "@1" }
+    const d: SelectedPane = { connectionName: "local", session: "emux", window: "@1", pane: "%1" }
     expect(getWorkspaceHistoryAction(c, d)).toBe("replace")
 
-    const e: SelectedPane = { targetName: "local", session: "emux", window: "@1", pane: "%1" }
-    const f: SelectedPane = { targetName: "local", session: "emux", window: "@1" }
+    const e: SelectedPane = { connectionName: "local", session: "emux", window: "@1", pane: "%1" }
+    const f: SelectedPane = { connectionName: "local", session: "emux", window: "@1" }
     expect(getWorkspaceHistoryAction(e, f)).toBe("replace")
 
     expect(getWorkspaceHistoryAction(a, a)).toBe("replace")

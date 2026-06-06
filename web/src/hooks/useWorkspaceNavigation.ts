@@ -57,7 +57,7 @@ export function useWorkspaceNavigation(): void {
     }
 
     // Check if connection exists
-    const connectionExists = connections.some((c) => c.targetName === location.connection)
+    const connectionExists = connections.some((c) => c.name === location.connection)
 
     if (!connectionExists) {
       // Connection not available yet - will be handled by connections effect
@@ -82,14 +82,14 @@ export function useWorkspaceNavigation(): void {
 
     // Check if we already restored this location
     if (
-      selectedPane?.targetName === location.connection &&
+      selectedPane?.connectionName === location.connection &&
       selectedPane?.session === location.session
     ) {
       return
     }
 
     // Check if connection now exists
-    const connectionExists = connections.some((c) => c.targetName === location.connection)
+    const connectionExists = connections.some((c) => c.name === location.connection)
 
     if (connectionExists) {
       restoredConnectionsRef.current.add(location.connection)
@@ -180,7 +180,7 @@ export function useWorkspaceNavigation(): void {
         const activePane = panes.find((p) => p.Active) ?? panes[0]
 
         setSelectedPane({
-          targetName: location.connection,
+          connectionName: location.connection,
           session: location.session,
           window: firstWindow.ID,
           pane: activePane?.ID,

@@ -109,7 +109,7 @@ vi.mock("../state/store.js", () => ({
 }))
 
 const mockSelectedPane: SelectedPane = {
-  targetName: "conn-1",
+  connectionName: "conn-1",
   session: "dev",
   window: "@1",
   pane: "%1",

@@ -9,6 +9,10 @@ const cleanupHandlers: CleanupFn[] = []
 let cleanupPromise: Promise<void> | null = null
 const DEV_SHUTDOWN_MESSAGE = 'emux-dev-shutdown'
 
+export function shouldQuitWhenAllWindowsClosed(platform: NodeJS.Platform, isPackaged: boolean): boolean {
+  return platform !== 'darwin' || !isPackaged
+}
+
 export function registerCleanupHandler(handler: CleanupFn): void {
   cleanupHandlers.push(handler)
   log.info(`Registered cleanup handler (total: ${cleanupHandlers.length})`)

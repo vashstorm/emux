@@ -84,10 +84,10 @@ describe("api client", () => {
   })
 
   test("listConnections returns data array", async () => {
-    vi.mocked(window.emux!.connections.list).mockResolvedValue({ ok: true, data: { data: [{ targetName: "1", type: "local" }] } } as any)
+    vi.mocked(window.emux!.connections.list).mockResolvedValue({ ok: true, data: { data: [{ name: "1", type: "local" }] } } as any)
     const result = await listConnections()
     expect(result).toHaveLength(1)
-    expect(result[0]!.targetName).toBe("1")
+    expect(result[0]!.name).toBe("1")
     expect(result[0]!.type).toBe("local")
   })
 
@@ -100,29 +100,28 @@ describe("api client", () => {
   test("listConnections normalizes config-style ids", async () => {
     vi.mocked(window.emux!.connections.list).mockResolvedValue({ ok: true, data: { data: [{ id: "local-dev", type: "local" }] } } as any)
     const result = await listConnections()
-    expect(result[0]!.targetName).toBe("local-dev")
-    expect(result[0]!.id).toBe("local-dev")
+    expect(result[0]!.name).toBe("local-dev")
   })
 
   test("createConnection calls emux API", async () => {
-    vi.mocked(window.emux!.connections.create).mockResolvedValue({ ok: true, data: { targetName: "2", type: "local" } } as any)
-    const result = await createConnection({ type: "local" })
+    vi.mocked(window.emux!.connections.create).mockResolvedValue({ ok: true, data: { name: "2", type: "local" } } as any)
+    const result = await createConnection({ name: "2", type: "local" })
     expect(result.type).toBe("local")
-    expect(window.emux!.connections.create).toHaveBeenCalledWith({ type: "local" })
+    expect(window.emux!.connections.create).toHaveBeenCalledWith({ name: "2", type: "local" })
   })
 
   test("getConnection fetches by id", async () => {
-    vi.mocked(window.emux!.connections.get).mockResolvedValue({ ok: true, data: { targetName: "1", type: "local" } } as any)
+    vi.mocked(window.emux!.connections.get).mockResolvedValue({ ok: true, data: { name: "1", type: "local" } } as any)
     const result = await getConnection("1")
-    expect(result.targetName).toBe("1")
+    expect(result.name).toBe("1")
     expect(window.emux!.connections.get).toHaveBeenCalledWith("1")
   })
 
   test("updateConnection calls emux API", async () => {
-    vi.mocked(window.emux!.connections.update).mockResolvedValue({ ok: true, data: { targetName: "1", type: "local" } } as any)
-    const result = await updateConnection("1", { targetName: "1", type: "local" })
+    vi.mocked(window.emux!.connections.update).mockResolvedValue({ ok: true, data: { name: "1", type: "local" } } as any)
+    const result = await updateConnection("1", { name: "1", type: "local" })
     expect(result.type).toBe("local")
-    expect(window.emux!.connections.update).toHaveBeenCalledWith({ targetName: "1", type: "local" })
+    expect(window.emux!.connections.update).toHaveBeenCalledWith({ name: "1", type: "local" })
   })
 
   test("deleteConnection calls emux API", async () => {
@@ -319,8 +318,7 @@ describe("api client", () => {
       },
     } as any)
     const result = await getConfig()
-    expect(result.connections[0]!.targetName).toBe("local-dev")
-    expect(result.connections[0]!.id).toBe("local-dev")
+    expect(result.connections[0]!.name).toBe("local-dev")
   })
 
   test("updateConfig calls emux API", async () => {
@@ -412,7 +410,7 @@ describe("api client", () => {
       server: { bind: "127.0.0.1:7331" },
       auth: { token: "" },
       tmux: { path: "tmux" },
-      connections: [{ targetName: "local-dev", type: "local" }],
+      connections: [{ name: "local-dev", type: "local" }],
       ui: {
         theme: "dark",
         windowTheme: "dark",
@@ -432,7 +430,7 @@ describe("api client", () => {
     })
     const call = vi.mocked(window.emux!.config.update).mock.calls[0]!
     const body = call[0] as any
-    expect(body.connections).toEqual([{ id: "local-dev", connection_type: "local" }])
+    expect(body.connections).toEqual([{ targetName: "local-dev", connection_type: "local" }])
   })
 
   test("listConnectionHealth returns health data", async () => {

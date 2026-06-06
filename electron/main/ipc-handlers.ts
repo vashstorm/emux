@@ -107,7 +107,11 @@ async function requestMacOSMicrophoneAccess(): Promise<boolean | null> {
     return null
   }
 
-  return await systemPreferences.askForMediaAccess('microphone')
+  const before = systemPreferences.getMediaAccessStatus('microphone')
+  const granted = await systemPreferences.askForMediaAccess('microphone')
+  const after = systemPreferences.getMediaAccessStatus('microphone')
+  log.info(`Microphone media access request completed: before=${before}, granted=${granted}, after=${after}`)
+  return granted
 }
 
 function registerVoiceOutputForwarders(): void {

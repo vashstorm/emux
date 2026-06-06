@@ -50,7 +50,7 @@ function hasMeasurableContainer(container: HTMLDivElement): boolean {
 
 export const Terminal = memo(function Terminal({ selectedPane, windowTheme, sourceSize }: TerminalProps) {
   const { setError, uiSettings } = useAppState()
-  const { targetName, session, window: windowId, pane } = selectedPane
+  const { connectionName: targetName, session, window: windowId, pane } = selectedPane
   const wrapperRef = useRef<HTMLDivElement>(null)
   const containerRef = useRef<HTMLDivElement>(null)
   const terminalRef = useRef<XTermType | null>(null)

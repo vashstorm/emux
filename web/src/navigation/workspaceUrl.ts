@@ -120,7 +120,7 @@ export function formatWorkspaceUrl(location: WorkspaceLocation | null): string {
  */
 export function toSelectedPane(location: WorkspaceLocation): SelectedPane {
   return {
-    targetName: location.connection,
+    connectionName: location.connection,
     session: location.session,
     window: location.window,
     pane: location.pane,
@@ -138,7 +138,7 @@ export function fromSelectedPane(pane: SelectedPane | null): WorkspaceLocation |
   }
 
   return {
-    connection: pane.targetName,
+    connection: pane.connectionName,
     session: pane.session,
     window: pane.window,
     pane: pane.pane,
@@ -182,7 +182,7 @@ export function getWorkspaceHistoryAction(
   }
 
   // Connection change -> push (different target)
-  if (previous.targetName !== next.targetName) {
+  if (previous.connectionName !== next.connectionName) {
     return "push"
   }
 

@@ -39,11 +39,14 @@ import {
   getConfig,
   getOmniHistory,
   clearOmniHistory,
+  createSession,
   getProject,
+  killSession,
   listPanes,
   listProjects,
   listSessions,
   listWindows,
+  renameSession,
   type OmniConversationMessage,
   type PaneInfo,
   type Project,
@@ -77,6 +80,8 @@ type TokenUsage = {
   inputTokens: number
   outputTokens: number
   totalTokens: number
+  skillTokens?: number
+  cacheReadTokens?: number
 }
 type TokenUsageStats = {
   last: TokenUsage | null
@@ -141,7 +146,7 @@ function formatRole(role: string): string {
 }
 
 function emptyTokenUsage(): TokenUsage {
-  return { inputTokens: 0, outputTokens: 0, totalTokens: 0 }
+  return { inputTokens: 0, outputTokens: 0, totalTokens: 0, skillTokens: 0, cacheReadTokens: 0 }
 }
 
 function addTokenUsage(total: TokenUsage, next: TokenUsage): TokenUsage {
@@ -149,7 +154,17 @@ function addTokenUsage(total: TokenUsage, next: TokenUsage): TokenUsage {
     inputTokens: total.inputTokens + next.inputTokens,
     outputTokens: total.outputTokens + next.outputTokens,
     totalTokens: total.totalTokens + next.totalTokens,
+    skillTokens: (total.skillTokens ?? 0) + (next.skillTokens ?? 0),
+    cacheReadTokens: (total.cacheReadTokens ?? 0) + (next.cacheReadTokens ?? 0),
   }
+}
+
+function displayInputTokens(usage: TokenUsage): number {
+  return Math.max(0, usage.inputTokens - (usage.skillTokens ?? 0))
+}
+
+function percentOfTotal(value: number, total: number): number {
+  return total > 0 ? (value / total) * 100 : 0
 }
 
 function formatTokenCount(count: number): string {
@@ -190,6 +205,13 @@ function stringParam(params: VoiceIntentParams, fields: string[]): string | null
     }
   }
   return null
+}
+
+function objectParam(params: VoiceIntentParams, field: string): VoiceIntentParams | null {
+  const value = params[field]
+  return value && typeof value === "object" && !Array.isArray(value)
+    ? (value as VoiceIntentParams)
+    : null
 }
 
 function matchesText(value: string, query: string): boolean {
@@ -242,6 +264,27 @@ function findProject(projects: Project[], params: VoiceIntentParams): Project | 
 
 function emitSidebarNavigation(route: string): void {
   window.dispatchEvent(new CustomEvent("emux:navigate-sidebar", { detail: { route } }))
+}
+
+function compactSessionForTool(session: { name?: string; attached?: boolean; windowCount?: number }) {
+  return {
+    name: session.name ?? "",
+    attached: session.attached ?? false,
+    windowCount: session.windowCount ?? 0,
+  }
+}
+
+function compactOperationForTool(operation: unknown): unknown {
+  if (!operation || typeof operation !== "object" || Array.isArray(operation)) {
+    return operation
+  }
+  const record = operation as Record<string, unknown>
+  return {
+    targetName: record.targetName,
+    operation: record.operation,
+    mode: record.mode,
+    status: record.status,
+  }
 }
 
 function isDashScopeSettingsError(error: OmniClientError): boolean {
@@ -398,10 +441,10 @@ export function AiAssistant() {
   }, [showTokenPopover])
 
   const buildSessionContextMessage = useCallback((): VoiceSessionContextMessage | null => {
-    const targetName = selectedPane?.targetName ?? selectedTargetName
+    const targetName = selectedPane?.connectionName ?? selectedTargetName
     if (!targetName) return null
 
-    const connection = connections.find((conn) => conn.targetName === targetName)
+    const connection = connections.find((conn) => conn.name === targetName)
     return {
       type: "session_context",
       target: {
@@ -479,11 +522,22 @@ export function AiAssistant() {
     try {
       await clearOmniHistory()
     } catch {}
+    pipelineRef.current?.stopPlayback()
+    pipelineRef.current?.stopCapture()
+    wsRef.current?.close()
+    wsRef.current = null
+    wsConnectingRef.current = false
+    setWsConnecting(false)
+    setMicCapturing(false)
+    setAudioBars(new Array(LEVEL_SEGMENTS).fill(false))
     assistantDraftRef.current = ""
     setAssistantDraft("")
     setHistory([])
     setTokenUsage({ last: null, total: emptyTokenUsage() })
-  }, [])
+    if (omniStatusRef.current !== "disabled") {
+      setOmniStatus("idle")
+    }
+  }, [setOmniStatus])
 
   const appendAssistantDraft = useCallback((text: string) => {
     assistantDraftRef.current += text
@@ -575,7 +629,7 @@ export function AiAssistant() {
     async (params: VoiceIntentParams) => {
       const targetName =
         stringParam(params, ["target_name", "targetName"]) ??
-        selectedPane?.targetName ??
+        selectedPane?.connectionName ??
         selectedTargetName
       const sessionName = stringParam(params, ["session", "session_name", "sessionName"])
 
@@ -602,7 +656,7 @@ export function AiAssistant() {
 
         const selectedWindow = findWindow(windows, windowQuery)
         if (!selectedWindow) {
-          setSelectedPane({ targetName, session: sessionName })
+          setSelectedPane({ connectionName: targetName, session: sessionName })
           return
         }
 
@@ -612,7 +666,7 @@ export function AiAssistant() {
 
         const selectedPaneInfo = findPane(panes, paneQuery)
         setSelectedPane({
-          targetName,
+          connectionName: targetName,
           session: sessionName,
           window: selectedWindow.ID,
           pane: selectedPaneInfo?.ID,
@@ -671,10 +725,207 @@ export function AiAssistant() {
     [setError, setSelectedProject],
   )
 
+  const executeListSessionsIntent = useCallback(
+    async (params: VoiceIntentParams, callId?: string) => {
+      const targetName =
+        stringParam(params, ["target_name", "targetName"]) ??
+        selectedPane?.connectionName ??
+        selectedTargetName ??
+        connections[0]?.name ??
+        null
+
+      if (!targetName) {
+        const message = "Target is required to list sessions"
+        setError({ code: "voice_tool_failed", message })
+        wsRef.current?.send({
+          type: "tool_result",
+          skill: "list_sessions",
+          callId,
+          error: message,
+        })
+        return
+      }
+
+      try {
+        const response = await listSessions(targetName)
+        const data = response.data ?? []
+        setSessions(targetName, data)
+        wsRef.current?.send({
+          type: "tool_result",
+          skill: "list_sessions",
+          callId,
+          output: {
+            targetName,
+            count: data.length,
+            sessions: data.map(compactSessionForTool),
+          },
+        })
+      } catch (error) {
+        const message = error instanceof Error ? error.message : "Failed to list sessions"
+        setError({ code: "voice_tool_failed", message })
+        wsRef.current?.send({
+          type: "tool_result",
+          skill: "list_sessions",
+          callId,
+          error: message,
+        })
+      }
+    },
+    [connections, selectedPane, selectedTargetName, setError, setSessions],
+  )
+
+  const resolveIntentTargetName = useCallback(
+    (params: VoiceIntentParams): string | null =>
+      stringParam(params, ["target_name", "targetName"]) ??
+      selectedPane?.connectionName ??
+      selectedTargetName ??
+      connections[0]?.name ??
+      null,
+    [connections, selectedPane, selectedTargetName],
+  )
+
+  const refreshSessionsForTool = useCallback(
+    async (targetName: string) => {
+      const response = await listSessions(targetName)
+      const data = response.data ?? []
+      setSessions(targetName, data)
+      return data
+    },
+    [setSessions],
+  )
+
+  const sendToolResult = useCallback(
+    (skill: string, callId: string | undefined, result: { output?: unknown; error?: string }) => {
+      wsRef.current?.send({
+        type: "tool_result",
+        skill,
+        callId,
+        ...result,
+      })
+    },
+    [],
+  )
+
+  const executeSessionMutationIntent = useCallback(
+    async (
+      skill: string,
+      params: VoiceIntentParams,
+      callId?: string,
+      resultSkill: string = skill,
+      extraOutput?: Record<string, unknown>,
+    ) => {
+      const targetName = resolveIntentTargetName(params)
+      if (!targetName) {
+        const message = "Target is required for session operation"
+        setError({ code: "voice_tool_failed", message })
+        sendToolResult(resultSkill, callId, { error: message })
+        return
+      }
+
+      try {
+        let operation: unknown
+        if (skill === "create_session") {
+          const sessionName = stringParam(params, ["session_name", "sessionName", "name", "session"])
+          if (!sessionName) {
+            throw new Error("Session name is required to create a session")
+          }
+          operation = await createSession(targetName, sessionName)
+        } else if (skill === "rename_session") {
+          const sessionName = stringParam(params, ["old_name", "oldName", "session_name", "sessionName", "session"])
+          const newName = stringParam(params, ["new_name", "newName", "name"])
+          if (!sessionName || !newName) {
+            throw new Error("Current session name and new name are required to rename a session")
+          }
+          operation = await renameSession(targetName, sessionName, newName)
+        } else if (skill === "delete_session") {
+          const sessionName = stringParam(params, ["session_name", "sessionName", "session", "name"])
+          if (!sessionName) {
+            throw new Error("Session name is required to delete a session")
+          }
+          operation = await killSession(targetName, sessionName)
+        } else {
+          return
+        }
+
+        const sessions = await refreshSessionsForTool(targetName)
+        sendToolResult(resultSkill, callId, {
+          output: {
+            ...extraOutput,
+            targetName,
+            operation: compactOperationForTool(operation),
+            count: sessions.length,
+            sessions: sessions.map(compactSessionForTool),
+          },
+        })
+      } catch (error) {
+        const message = error instanceof Error ? error.message : `Failed to execute ${skill}`
+        setError({ code: "voice_tool_failed", message })
+        sendToolResult(resultSkill, callId, { error: message })
+      }
+    },
+    [refreshSessionsForTool, resolveIntentTargetName, sendToolResult, setError],
+  )
+
+  const executeBackendRouteIntent = useCallback(
+    (params: VoiceIntentParams, callId?: string) => {
+      const routeId = stringParam(params, ["route_id", "routeId"])
+      const routeParams = objectParam(params, "params") ?? params
+
+      if (routeId === "sessions.create") {
+        void executeSessionMutationIntent("create_session", routeParams, callId, "invoke_backend_route", {
+          routeId,
+        })
+        return
+      }
+
+      if (routeId === "sessions.rename") {
+        void executeSessionMutationIntent("rename_session", routeParams, callId, "invoke_backend_route", {
+          routeId,
+        })
+        return
+      }
+
+      if (routeId === "sessions.delete") {
+        void executeSessionMutationIntent("delete_session", routeParams, callId, "invoke_backend_route", {
+          routeId,
+        })
+        return
+      }
+
+      const message = routeId
+        ? `Voice backend route is not implemented in the frontend executor: ${routeId}`
+        : "Backend route ID is required"
+      setError({ code: "voice_tool_failed", message })
+      sendToolResult("invoke_backend_route", callId, { error: message })
+    },
+    [executeSessionMutationIntent, sendToolResult, setError],
+  )
+
   const handleFrontendIntent = useCallback(
-    (skill: string, params: VoiceIntentParams) => {
+    (skill: string, params: VoiceIntentParams, callId?: string, confirmationRequired = false) => {
       if (skill === "new_chat") {
         void handleNewChat()
+        return
+      }
+
+      if (skill === "list_sessions") {
+        emitSidebarNavigation("session")
+        void executeListSessionsIntent(params, callId)
+        return
+      }
+
+      if (
+        !confirmationRequired &&
+        (skill === "create_session" || skill === "rename_session" || skill === "delete_session")
+      ) {
+        emitSidebarNavigation("session")
+        void executeSessionMutationIntent(skill, params, callId)
+        return
+      }
+
+      if (!confirmationRequired && skill === "invoke_backend_route") {
+        emitSidebarNavigation("session")
+        executeBackendRouteIntent(params, callId)
         return
       }
 
@@ -732,6 +983,9 @@ export function AiAssistant() {
     },
     [
       handleNewChat,
+      executeListSessionsIntent,
+      executeBackendRouteIntent,
+      executeSessionMutationIntent,
       openProjectTarget,
       openWorkspaceTarget,
       sendSessionContext,
@@ -777,7 +1031,7 @@ export function AiAssistant() {
       }
 
       if (isVoiceIntentReceivedEvent(event)) {
-        handleFrontendIntent(event.skill, event.params)
+        handleFrontendIntent(event.skill, event.params, event.callId, event.confirmationRequired)
         if (event.confirmationRequired && event.confirmationId) {
           setOmniConfirmation({
             confirmationId: event.confirmationId,
@@ -1327,6 +1581,12 @@ export function AiAssistant() {
     : omniStatus === "error"
       ? handleReconnect
       : startListening
+  const totalVisibleInputTokens = displayInputTokens(tokenUsage.total)
+  const totalSkillTokens = tokenUsage.total.skillTokens ?? 0
+  const totalCacheReadTokens = tokenUsage.total.cacheReadTokens ?? 0
+  const lastVisibleInputTokens = tokenUsage.last ? displayInputTokens(tokenUsage.last) : 0
+  const lastSkillTokens = tokenUsage.last?.skillTokens ?? 0
+  const lastCacheReadTokens = tokenUsage.last?.cacheReadTokens ?? 0
 
   useLayoutEffect(() => {
     scrollChatToBottom()
@@ -1446,38 +1706,40 @@ export function AiAssistant() {
 
               <div className="voice-token-visual-bar">
                 <div className="bar-label">
-                  <span>Input vs Output Allocation</span>
+                  <span>Input, Skills, Output Allocation</span>
                 </div>
                 <div className="progress-track">
                   <div
                     className="progress-segment input-segment"
                     style={{
-                      width: `${
-                        tokenUsage.total.totalTokens > 0
-                          ? (tokenUsage.total.inputTokens / tokenUsage.total.totalTokens) * 100
-                          : 50
-                      }%`,
+                      width: `${tokenUsage.total.totalTokens > 0 ? percentOfTotal(totalVisibleInputTokens, tokenUsage.total.totalTokens) : 50}%`,
                     }}
-                    title={`Input: ${formatTokenCount(tokenUsage.total.inputTokens)} tokens`}
+                    title={`Input: ${formatTokenCount(totalVisibleInputTokens)} tokens`}
+                  />
+                  <div
+                    className="progress-segment skills-segment"
+                    style={{
+                      width: `${percentOfTotal(totalSkillTokens, tokenUsage.total.totalTokens)}%`,
+                    }}
+                    title={`Skills: ${formatTokenCount(totalSkillTokens)} tokens`}
                   />
                   <div
                     className="progress-segment output-segment"
                     style={{
-                      width: `${
-                        tokenUsage.total.totalTokens > 0
-                          ? (tokenUsage.total.outputTokens / tokenUsage.total.totalTokens) * 100
-                          : 50
-                      }%`,
+                      width: `${tokenUsage.total.totalTokens > 0 ? percentOfTotal(tokenUsage.total.outputTokens, tokenUsage.total.totalTokens) : 50}%`,
                     }}
                     title={`Output: ${formatTokenCount(tokenUsage.total.outputTokens)} tokens`}
                   />
                 </div>
                 <div className="progress-legend">
                   <span className="legend-item input-legend">
-                    <span className="legend-dot" /> Input ({tokenUsage.total.totalTokens > 0 ? Math.round((tokenUsage.total.inputTokens / tokenUsage.total.totalTokens) * 100) : 0}%)
+                    <span className="legend-dot" /> Input ({Math.round(percentOfTotal(totalVisibleInputTokens, tokenUsage.total.totalTokens))}%)
+                  </span>
+                  <span className="legend-item skills-legend">
+                    <span className="legend-dot" /> Skills ({Math.round(percentOfTotal(totalSkillTokens, tokenUsage.total.totalTokens))}%)
                   </span>
                   <span className="legend-item output-legend">
-                    <span className="legend-dot" /> Output ({tokenUsage.total.totalTokens > 0 ? Math.round((tokenUsage.total.outputTokens / tokenUsage.total.totalTokens) * 100) : 0}%)
+                    <span className="legend-dot" /> Output ({Math.round(percentOfTotal(tokenUsage.total.outputTokens, tokenUsage.total.totalTokens))}%)
                   </span>
                 </div>
               </div>
@@ -1496,8 +1758,16 @@ export function AiAssistant() {
                       <span className="indicator-dot input-dot" />
                       Input
                     </td>
-                    <td>{tokenUsage.last ? formatTokenCount(tokenUsage.last.inputTokens) : "-"}</td>
-                    <td>{formatTokenCount(tokenUsage.total.inputTokens)}</td>
+                    <td>{tokenUsage.last ? formatTokenCount(lastVisibleInputTokens) : "-"}</td>
+                    <td>{formatTokenCount(totalVisibleInputTokens)}</td>
+                  </tr>
+                  <tr>
+                    <td>
+                      <span className="indicator-dot skills-dot" />
+                      Skills
+                    </td>
+                    <td>{tokenUsage.last ? formatTokenCount(lastSkillTokens) : "-"}</td>
+                    <td>{formatTokenCount(totalSkillTokens)}</td>
                   </tr>
                   <tr>
                     <td>
@@ -1506,6 +1776,14 @@ export function AiAssistant() {
                     </td>
                     <td>{tokenUsage.last ? formatTokenCount(tokenUsage.last.outputTokens) : "-"}</td>
                     <td>{formatTokenCount(tokenUsage.total.outputTokens)}</td>
+                  </tr>
+                  <tr>
+                    <td>
+                      <span className="indicator-dot cache-dot" />
+                      Cache Read
+                    </td>
+                    <td>{tokenUsage.last ? formatTokenCount(lastCacheReadTokens) : "-"}</td>
+                    <td>{formatTokenCount(totalCacheReadTokens)}</td>
                   </tr>
                   <tr className="table-row-total">
                     <td>Total</td>

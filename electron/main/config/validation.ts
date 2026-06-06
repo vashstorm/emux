@@ -344,11 +344,6 @@ export function normalizeConfig(config: Config): Config {
   normalized.connections = (normalized.connections || []).map((conn) => {
     const c = { ...conn };
 
-    // Generate random ID if empty
-    if (!c.id || c.id.trim() === "") {
-      c.id = randomHex(16);
-    }
-
     // Default known_hosts_path for SSH
     if (
       c.connection_type &&
@@ -471,16 +466,7 @@ export function normalizeConfig(config: Config): Config {
   return normalized;
 }
 
-/**
- * Generate random hex string
- */
-function randomHex(byteLen: number): string {
-  const bytes = new Uint8Array(byteLen);
-  crypto.getRandomValues(bytes);
-  return Array.from(bytes)
-    .map((b) => b.toString(16).padStart(2, "0"))
-    .join("");
-}
+
 
 /**
  * Clamp value between min and max

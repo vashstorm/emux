@@ -158,6 +158,37 @@ describe("client.ts", () => {
       );
     });
 
+    it("should include instructions and tools in the initial session update", async () => {
+      const { DashScopeClient } = await import("./client.js");
+      const client = new DashScopeClient();
+      const promise = client.connect({
+        apiKey: "test-key",
+        endpoint: "wss://dashscope.aliyuncs.com/api-ws/v1/realtime",
+        model: "qwen3.5-omni-flash-realtime",
+        instructions: "Use Emux skills.",
+        tools: [
+          {
+            type: "function",
+            function: {
+              name: "list_sessions",
+              description: "List tmux sessions",
+              parameters: { type: "object", properties: {} },
+            },
+          },
+        ],
+      });
+
+      (mockWs as unknown as { onopen: () => void }).onopen();
+      await promise;
+
+      expect(mockWs.send).toHaveBeenCalledWith(
+        expect.stringContaining('"instructions":"Use Emux skills."'),
+      );
+      expect(mockWs.send).toHaveBeenCalledWith(
+        expect.stringContaining('"name":"list_sessions"'),
+      );
+    });
+
     it("should send audio and typed text using DashScope realtime events", async () => {
       const { DashScopeClient } = await import("./client.js");
       const client = new DashScopeClient();

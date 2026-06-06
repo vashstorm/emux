@@ -304,7 +304,7 @@ function convertCamelToSnakeConfig(obj: unknown): Partial<Config> {
 
   if (Array.isArray(input.connections)) {
     result.connections = input.connections.map((conn: Record<string, unknown>) => ({
-      id: conn.id,
+      name: conn.name ?? conn.target_name ?? conn.targetName ?? conn.id,
       connection_type: conn.connection_type ?? conn.type,
       host: conn.host,
       port: conn.port,

@@ -13,8 +13,7 @@ async function ipcInvoke<T>(result: IpcResult<T>): Promise<T> {
 }
 
 export interface ConnectionConfig {
-  id?: string
-  targetName: string
+  name: string
   type: string
   host?: string
   port?: number
@@ -27,22 +26,22 @@ export function connectionDisplayName(conn: ConnectionConfig): string {
   if (conn.type === "local") {
     return "local"
   }
-  return conn.host ?? conn.targetName
+  return conn.host ?? conn.name
 }
 
-type RawConnectionConfig = Omit<Partial<ConnectionConfig>, "targetName"> & {
+type RawConnectionConfig = Omit<Partial<ConnectionConfig>, "name"> & {
   id?: string
   targetName?: string
+  name?: string
   connection_type?: string
   private_key_path?: string
   known_hosts_path?: string
 }
 
 function normalizeConnectionConfig(conn: RawConnectionConfig): ConnectionConfig {
-  const targetName = conn.targetName ?? conn.id ?? ""
+  const name = conn.targetName ?? conn.name ?? conn.id ?? ""
   return {
-    id: conn.id ?? targetName,
-    targetName,
+    name,
     type: conn.type ?? conn.connection_type ?? "local",
     host: conn.host,
     port: conn.port,
@@ -54,7 +53,7 @@ function normalizeConnectionConfig(conn: RawConnectionConfig): ConnectionConfig 
 
 function toConfigConnectionPayload(conn: ConnectionConfig): RawConnectionConfig {
   return {
-    id: conn.id ?? conn.targetName,
+    targetName: conn.name,
     connection_type: conn.type,
     ...(conn.host !== undefined ? { host: conn.host } : {}),
     ...(conn.port !== undefined ? { port: conn.port } : {}),
@@ -81,7 +80,7 @@ function normalizeAppConfig(config: RawAppConfig): AppConfig {
     tmux: config.tmux ?? { path: "tmux" },
     connections: (config.connections ?? [])
       .map(normalizeConnectionConfig)
-      .filter((connection) => connection.targetName.length > 0),
+      .filter((connection) => connection.name.length > 0),
     ui: {
       theme: ui.theme ?? "dark",
       windowTheme: ui.windowTheme ?? ui.window_theme ?? ui.theme ?? "dark",
@@ -589,11 +588,11 @@ export async function listConnections(): Promise<ConnectionConfig[]> {
   const data = await ipcInvoke(result)
   return (data.data ?? [])
     .map(normalizeConnectionConfig)
-    .filter((connection) => connection.targetName.length > 0)
+    .filter((connection) => connection.name.length > 0)
 }
 
 export async function createConnection(
-  data: Omit<ConnectionConfig, "targetName">,
+  data: ConnectionConfig,
 ): Promise<ConnectionConfig> {
   const result = (await window.emux?.connections.create(data)) as IpcResult<RawConnectionConfig> | undefined
   if (!result) {
@@ -603,8 +602,8 @@ export async function createConnection(
   return normalizeConnectionConfig(raw)
 }
 
-export async function getConnection(targetName: string): Promise<ConnectionConfig> {
-  const result = (await window.emux?.connections.get(targetName)) as IpcResult<RawConnectionConfig> | undefined
+export async function getConnection(name: string): Promise<ConnectionConfig> {
+  const result = (await window.emux?.connections.get(name)) as IpcResult<RawConnectionConfig> | undefined
   if (!result) {
     throw new ApiError("not_found", "Connection not found")
   }
@@ -613,7 +612,7 @@ export async function getConnection(targetName: string): Promise<ConnectionConfi
 }
 
 export async function updateConnection(
-  targetName: string,
+  name: string,
   data: ConnectionConfig,
 ): Promise<ConnectionConfig> {
   const result = (await window.emux?.connections.update(data)) as IpcResult<RawConnectionConfig> | undefined
@@ -624,8 +623,8 @@ export async function updateConnection(
   return normalizeConnectionConfig(raw)
 }
 
-export async function deleteConnection(targetName: string): Promise<void> {
-  const result = (await window.emux?.connections.delete(targetName)) as IpcResult<void> | undefined
+export async function deleteConnection(name: string): Promise<void> {
+  const result = (await window.emux?.connections.delete(name)) as IpcResult<void> | undefined
   if (!result) {
     throw new ApiError("not_implemented", "Connections not available")
   }
@@ -985,7 +984,7 @@ export async function killPane(
 }
 
 export interface ConnectionHealth {
-  targetName: string
+  name: string
   status: "online" | "offline"
   checkedAt: string
   errorCode?: string
@@ -997,13 +996,14 @@ export interface ConnectionHealthListResponse {
 }
 
 type RawConnectionHealth = Partial<ConnectionHealth> & {
+  targetName?: string
   alive?: boolean
   error?: string
 }
 
 function normalizeConnectionHealth(health: RawConnectionHealth): ConnectionHealth {
   return {
-    targetName: health.targetName ?? "",
+    name: health.name ?? health.targetName ?? "",
     status: health.status ?? (health.alive ? "online" : "offline"),
     checkedAt: health.checkedAt ?? new Date().toISOString(),
     errorCode: health.errorCode,
@@ -1023,8 +1023,8 @@ export async function listConnectionHealth(): Promise<ConnectionHealth[]> {
   return healthItems.map(normalizeConnectionHealth)
 }
 
-export async function getConnectionHealth(targetName: string): Promise<ConnectionHealth> {
-  const result = (await window.emux?.connections.health(targetName)) as
+export async function getConnectionHealth(name: string): Promise<ConnectionHealth> {
+  const result = (await window.emux?.connections.health(name)) as
     | IpcResult<RawConnectionHealth>
     | undefined
   if (!result) {

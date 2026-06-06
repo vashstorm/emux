@@ -73,7 +73,7 @@ export interface SessionWindowState {
  * These are populated once a session is opened and remain stable across refreshes.
  */
 export interface SelectedPane {
-  targetName: string
+  connectionName: string
   session: string
   window?: string
   pane?: string
@@ -628,5 +628,5 @@ export function useAppState(): AppContextValue {
 
 export function useSelectedConnection(): ConnectionConfig | null {
   const { connections, selectedTargetName } = useAppState()
-  return connections.find((c) => c.targetName === selectedTargetName) ?? null
+  return connections.find((c) => c.name === selectedTargetName) ?? null
 }

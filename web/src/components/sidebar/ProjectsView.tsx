@@ -198,7 +198,7 @@ export function ProjectsView() {
 
             const initialPane = panes[0]
             setSelectedPane({
-              targetName,
+              connectionName: targetName,
               session: sessionName,
               window: initialWindow.ID,
               pane: initialPane?.ID,
@@ -215,7 +215,7 @@ export function ProjectsView() {
       if (windows.length > 0) {
         setWindows(targetName, sessionName, windows)
       }
-      setSelectedPane({ targetName, session: sessionName })
+      setSelectedPane({ connectionName: targetName, session: sessionName })
     },
     [setPanes, setSelectedPane, setWindows],
   )
@@ -460,7 +460,7 @@ export function ProjectsView() {
               const sessionName = projectSessionName(project)
               const isSelected =
                 selectedProject?.id === project.id ||
-                (selectedPane?.targetName === selectedTargetName &&
+                (selectedPane?.connectionName === selectedTargetName &&
                   selectedPane.session === sessionName)
               return (
                 <Box

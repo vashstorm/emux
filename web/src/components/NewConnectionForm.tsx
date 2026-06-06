@@ -18,6 +18,8 @@ import {
   updateConnection,
   listConnectionHealth,
   connectionDisplayName,
+  type ConnectionHealth,
+  type ConnectionConfig,
 } from "../api/client.js"
 import { getErrorMessage } from "../api/errors.js"
 import { useAppState } from "../state/store.js"
@@ -35,6 +37,7 @@ export function NewConnectionForm() {
     setConnectionHealth,
   } = useAppState()
   const [type, setType] = useState<"local" | "ssh">("local")
+  const [name, setName] = useState("")
   const [host, setHost] = useState("")
   const [port, setPort] = useState("")
   const [user, setUser] = useState("")
@@ -46,6 +49,7 @@ export function NewConnectionForm() {
 
   useEffect(() => {
     if (editingConnection) {
+      setName(editingConnection.name)
       setType(editingConnection.type as "local" | "ssh")
       setHost(editingConnection.host ?? "")
       setPort(editingConnection.port ? String(editingConnection.port) : "")
@@ -53,6 +57,7 @@ export function NewConnectionForm() {
       setPrivateKeyPath(editingConnection.privateKeyPath ?? "")
       setKnownHostsPath(editingConnection.knownHostsPath ?? "")
     } else {
+      setName("")
       setType("local")
       setHost("")
       setPort("")
@@ -67,20 +72,26 @@ export function NewConnectionForm() {
     setEditingConnection(null)
   }
 
+  const isNameDuplicate = !isEditMode && connections.some(
+    (c) => c.name.toLowerCase() === name.trim().toLowerCase()
+  )
+
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
+    if (!name.trim()) {
+      setError({ code: "validation_error", message: "Connection name is required" })
+      return
+    }
+    if (isNameDuplicate) {
+      setError({ code: "validation_error", message: "A connection with this name already exists" })
+      return
+    }
     setLoading("creatingConnection", true)
     setError(null)
 
     try {
-      const payload: {
-        type: string
-        host?: string
-        port?: number
-        user?: string
-        privateKeyPath?: string
-        knownHostsPath?: string
-      } = {
+      const payload: ConnectionConfig = {
+        name: name.trim(),
         type,
       }
 
@@ -93,13 +104,13 @@ export function NewConnectionForm() {
       }
 
       if (isEditMode) {
-        const updated = await updateConnection(editingConnection.targetName, {
+        const updated = await updateConnection(editingConnection.name, {
           ...editingConnection,
           ...payload,
-          targetName: editingConnection.targetName,
+          name: editingConnection.name,
         })
         setConnections(
-          connections.map((c) => (c.targetName === editingConnection.targetName ? updated : c)),
+          connections.map((c) => (c.name === editingConnection.name ? updated : c)),
         )
       } else {
         const newConnection = await createConnection(payload)
@@ -110,18 +121,9 @@ export function NewConnectionForm() {
 
       try {
         const healthData = await listConnectionHealth()
-        const healthMap: Record<
-          string,
-          {
-            targetName: string
-            status: "online" | "offline"
-            checkedAt: string
-            errorCode?: string
-            message?: string
-          }
-        > = {}
+        const healthMap: Record<string, ConnectionHealth> = {}
         for (const h of healthData) {
-          healthMap[h.targetName] = h
+          healthMap[h.name] = h
         }
         setConnectionHealth(healthMap)
       } catch {
@@ -142,8 +144,6 @@ export function NewConnectionForm() {
     }
   }
 
-  const computedName = type === "local" ? "local" : host.trim() || "ssh"
-
   return (
     <Dialog
       open={show}
@@ -159,14 +159,21 @@ export function NewConnectionForm() {
           onSubmit={handleSubmit}
           sx={{ display: "flex", flexDirection: "column", gap: 2, pt: 1 }}
         >
-          <Box sx={{ mb: 1 }}>
-            <Typography variant="body2" color="text.secondary" gutterBottom>
-              Connection
-            </Typography>
-            <Typography variant="body1" data-testid="computed-connection-name">
-              {computedName}
-            </Typography>
-          </Box>
+          <TextField
+            id="conn-name"
+            label="Name *"
+            type="text"
+            value={name}
+            onChange={(e) => setName(e.target.value)}
+            placeholder="e.g. local-dev"
+            required
+            disabled={isEditMode}
+            fullWidth
+            size="small"
+            data-testid="connection-name-input"
+            error={isNameDuplicate}
+            helperText={isNameDuplicate ? "A connection with this name already exists" : ""}
+          />
 
           <FormControl fullWidth size="small">
             <InputLabel id="conn-type-label">Type</InputLabel>
@@ -259,7 +266,7 @@ export function NewConnectionForm() {
           variant="contained"
           onClick={handleSubmit}
           data-testid="save-connection"
-          disabled={type === "ssh" && (!host.trim() || !user.trim())}
+          disabled={!name.trim() || isNameDuplicate || (type === "ssh" && (!host.trim() || !user.trim()))}
         >
           {isEditMode ? "Update" : "Save"}
         </Button>

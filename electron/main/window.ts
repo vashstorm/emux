@@ -4,6 +4,33 @@ import log from 'electron-log/main'
 
 const isDev = !app.isPackaged
 
+function isAllowedRendererOrigin(origin?: string): boolean {
+  if (!origin) {
+    return false
+  }
+
+  try {
+    const url = new URL(origin)
+    if (url.protocol === 'file:') {
+      return true
+    }
+
+    const isLocalDevHost =
+      url.hostname === 'localhost' ||
+      url.hostname === '127.0.0.1' ||
+      url.hostname === '::1' ||
+      url.hostname === '[::1]'
+
+    return isDev && isLocalDevHost && (url.protocol === 'http:' || url.protocol === 'https:')
+  } catch {
+    return false
+  }
+}
+
+function isAudioOnlyRequest(mediaTypes?: string[]): boolean {
+  return mediaTypes !== undefined && mediaTypes.length > 0 && mediaTypes.every((mediaType) => mediaType === 'audio')
+}
+
 export function createMainWindow(): BrowserWindow {
   log.info('Creating main window')
 
@@ -54,9 +81,22 @@ export function createMainWindow(): BrowserWindow {
     log.error(`Renderer process gone, reason: ${details.reason}`)
   })
 
-  mainWindow.webContents.session.setPermissionRequestHandler((_webContents, permission, callback, details) => {
-    const mediaTypes = (details as { mediaTypes?: string[] }).mediaTypes
-    if (permission === 'media' && mediaTypes?.includes('audio')) {
+  mainWindow.webContents.session.setPermissionCheckHandler((webContents, permission, _requestingOrigin, details) => {
+    if (webContents !== mainWindow.webContents || permission !== 'media') {
+      return false
+    }
+
+    return details.mediaType === 'audio' && isAllowedRendererOrigin(details.securityOrigin ?? details.requestingUrl)
+  })
+
+  mainWindow.webContents.session.setPermissionRequestHandler((webContents, permission, callback, details) => {
+    const mediaDetails = details as { mediaTypes?: string[]; securityOrigin?: string }
+    if (
+      webContents === mainWindow.webContents &&
+      permission === 'media' &&
+      isAudioOnlyRequest(mediaDetails.mediaTypes) &&
+      isAllowedRendererOrigin(mediaDetails.securityOrigin ?? webContents.getURL())
+    ) {
       callback(true)
       return
     }

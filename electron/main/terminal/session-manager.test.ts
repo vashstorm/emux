@@ -127,7 +127,7 @@ describe('Session Manager Integration Tests', () => {
             resolve([]);
             return;
           }
-          const sessions = stdout.split('\n').filter(s => s.startsWith('emux-terminal-'));
+          const sessions = stdout.split('\n').filter(s => s.startsWith(`emux-terminal-${process.pid}-`));
           resolve(sessions);
         });
       });

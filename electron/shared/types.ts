@@ -4,8 +4,7 @@
  */
 
 export interface ConnectionConfig {
-  id?: string;
-  targetName: string;
+  name: string;
   type: "local" | string;
   host?: string;
   port?: number;
@@ -15,7 +14,7 @@ export interface ConnectionConfig {
 }
 
 export interface ConnectionHealth {
-  targetName: string;
+  name: string;
   alive: boolean;
   error?: string;
 }

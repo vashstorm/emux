@@ -42,14 +42,14 @@ const emuxApi = {
       invoke('connections:list', undefined),
     create: (connection: ConnectionConfig): Promise<IpcResult<ConnectionConfig>> =>
       invoke('connections:create', connection),
-    get: (targetName: string): Promise<IpcResult<ConnectionConfig>> =>
-      invoke('connections:get', { targetName }),
+    get: (name: string): Promise<IpcResult<ConnectionConfig>> =>
+      invoke('connections:get', { name }),
     update: (connection: ConnectionConfig): Promise<IpcResult<ConnectionConfig>> =>
       invoke('connections:update', connection),
-    delete: (targetName: string): Promise<IpcResult<void>> =>
-      invoke('connections:delete', { targetName }),
-    health: (targetName: string): Promise<IpcResult<ConnectionHealth>> =>
-      invoke('connections:health', { targetName }),
+    delete: (name: string): Promise<IpcResult<void>> =>
+      invoke('connections:delete', { name }),
+    health: (name: string): Promise<IpcResult<ConnectionHealth>> =>
+      invoke('connections:health', { name }),
     listHealth: (): Promise<IpcResult<ConnectionHealth[]>> =>
       invoke('connections:listHealth', undefined),
   },

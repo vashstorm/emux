@@ -48,6 +48,7 @@ test.describe("Electron desktop app flows", () => {
       .locator("input")
       .fill("Created by desktop E2E");
     await page.getByTestId("project-submit-button").click();
+    await expect(page.getByTestId("project-form")).not.toBeVisible();
 
     await expect(page.getByTestId("project-dashboard-title")).toContainText(projectName);
     const projectItem = page.locator('[data-testid^="project-item-"]').filter({
@@ -63,6 +64,7 @@ test.describe("Electron desktop app flows", () => {
       .locator("input")
       .fill("Updated by desktop E2E");
     await page.getByTestId("project-submit-button").click();
+    await expect(page.getByTestId("project-form")).not.toBeVisible();
     await expect(page.getByText("Updated by desktop E2E", { exact: true })).toBeVisible();
 
     await projectItem.hover();

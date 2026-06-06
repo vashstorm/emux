@@ -46,7 +46,7 @@ const mockPanes: PaneData[] = [
 ]
 
 const mockSelectedPane: SelectedPane = {
-  targetName: "1",
+  connectionName: "1",
   session: "session1",
   window: "@1",
   pane: "%1",

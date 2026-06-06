@@ -92,11 +92,11 @@ export function MainPanel() {
 
   const hasSelectedPane = selectedPane !== null
 
-  const sessionKey = selectedPane ? `${selectedPane.targetName}:${selectedPane.session}` : null
+  const sessionKey = selectedPane ? `${selectedPane.connectionName}:${selectedPane.session}` : null
   const sessionWindowState = sessionKey ? windows[sessionKey] : null
   const windowSummaries = sessionWindowState?.windows ?? []
   const selectedSession = selectedPane
-    ? (sessions[selectedPane.targetName] ?? []).find(
+    ? (sessions[selectedPane.connectionName] ?? []).find(
         (session) => session.name === selectedPane.session,
       )
     : null
@@ -117,7 +117,7 @@ export function MainPanel() {
         activePaneId
 
       setSelectedPane({
-        targetName: selectedPane.targetName,
+        connectionName: selectedPane.connectionName,
         session: selectedPane.session,
         window: windowId,
         pane: optimisticPaneId,
@@ -126,16 +126,16 @@ export function MainPanel() {
       if (options.forcePanes || !loadedPanesForWindow || loadedPanesForWindow.length === 0) {
         try {
           const panesResponse = await listPanes(
-            selectedPane.targetName,
+            selectedPane.connectionName,
             selectedPane.session,
             windowId,
           )
           const panes = panesResponse.data ?? []
-          setPanes(selectedPane.targetName, selectedPane.session, windowId, panes)
+          setPanes(selectedPane.connectionName, selectedPane.session, windowId, panes)
 
           const activePane = panes.find((p) => p.Active) ?? panes[0]
           setSelectedPane({
-            targetName: selectedPane.targetName,
+            connectionName: selectedPane.connectionName,
             session: selectedPane.session,
             window: windowId,
             pane: activePane?.ID ?? activePaneId,
@@ -168,11 +168,11 @@ export function MainPanel() {
 
       inFlight = true
       try {
-        const windowsResponse = await listWindows(selectedPane.targetName, selectedPane.session)
+        const windowsResponse = await listWindows(selectedPane.connectionName, selectedPane.session)
         if (cancelled) return
 
         const nextWindows = windowsResponse.data ?? []
-        setWindows(selectedPane.targetName, selectedPane.session, nextWindows)
+        setWindows(selectedPane.connectionName, selectedPane.session, nextWindows)
 
         if (!selectedPane.window) return
         if (!nextWindows.some((window) => window.ID === selectedPane.window)) {
@@ -180,14 +180,14 @@ export function MainPanel() {
         }
 
         const panesResponse = await listPanes(
-          selectedPane.targetName,
+          selectedPane.connectionName,
           selectedPane.session,
           selectedPane.window,
         )
         if (cancelled) return
 
         const nextPanes = panesResponse.data ?? []
-        setPanes(selectedPane.targetName, selectedPane.session, selectedPane.window, nextPanes)
+        setPanes(selectedPane.connectionName, selectedPane.session, selectedPane.window, nextPanes)
       } catch {
         // 保持终端输入顺滑；显式 API 操作仍会显示错误。
       } finally {
@@ -240,13 +240,13 @@ export function MainPanel() {
       if (document.visibilityState === "hidden") return
       try {
         const panesResponse = await listPanes(
-          selectedPane.targetName,
+          selectedPane.connectionName,
           selectedPane.session,
           selectedPane.window ?? "",
         )
         if (cancelled) return
         const panes = panesResponse.data ?? []
-        setPanes(selectedPane.targetName, selectedPane.session, selectedPane.window ?? "", panes)
+        setPanes(selectedPane.connectionName, selectedPane.session, selectedPane.window ?? "", panes)
       } catch {
         // 周期同步会继续尝试刷新。
       }
@@ -257,14 +257,14 @@ export function MainPanel() {
     return () => {
       cancelled = true
     }
-  }, [selectedPane?.targetName, selectedPane?.session, selectedPane?.window, setPanes])
+  }, [selectedPane?.connectionName, selectedPane?.session, selectedPane?.window, setPanes])
 
   const handleSelectPane = (paneId: string) => {
     if (!selectedPane) return
     if (selectedPane.pane === paneId) return
 
     setSelectedPane({
-      targetName: selectedPane.targetName,
+      connectionName: selectedPane.connectionName,
       session: selectedPane.session,
       window: selectedPane.window,
       pane: paneId,

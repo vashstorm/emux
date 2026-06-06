@@ -352,7 +352,7 @@ export function SettingsPanel() {
       const healthData = await listConnectionHealth()
       const healthMap: Record<string, ConnectionHealth> = {}
       for (const h of healthData) {
-        healthMap[h.targetName] = h
+        healthMap[h.name] = h
       }
       setConnectionHealth(healthMap)
     } catch {}
@@ -558,7 +558,7 @@ export function SettingsPanel() {
                   return connection
                 }
                 const pendingConnection = payload.connections.find(
-                  (item) => item.targetName === connection.targetName,
+                  (item) => item.name === connection.name,
                 )
                 return {
                   ...connection,
@@ -671,8 +671,8 @@ export function SettingsPanel() {
       confirmVariant: "danger",
       onConfirm: async () => {
         try {
-          await deleteConnection(connection.targetName)
-          const updated = connections.filter((c) => c.targetName !== connection.targetName)
+          await deleteConnection(connection.name)
+          const updated = connections.filter((c) => c.name !== connection.name)
           setConnections(updated)
           setConfig((prev) => (prev ? { ...prev, connections: updated } : prev))
         } catch (err) {
@@ -1560,7 +1560,7 @@ export function SettingsPanel() {
                       ) : (
                         <Box component="ul" sx={{ listStyle: "none", p: 0, m: 0 }}>
                           {connections.map((connection) => {
-                            const connHealth = connectionHealth[connection.targetName]
+                            const connHealth = connectionHealth[connection.name]
                             const statusClass =
                               connHealth?.status === "online"
                                 ? "is-online"
@@ -1575,7 +1575,7 @@ export function SettingsPanel() {
 
                             return (
                               <Box
-                                key={connection.targetName}
+                                key={connection.name}
                                 component="li"
                                 className="settings-connection-item"
                                 sx={{

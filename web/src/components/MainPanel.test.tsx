@@ -52,7 +52,7 @@ vi.mock("../state/store.js", () => ({
 }))
 
 const selectedPane: SelectedPane = {
-  targetName: "conn-1",
+  connectionName: "conn-1",
   session: "dev",
   window: "@1",
   pane: "%1",
@@ -616,7 +616,7 @@ describe("MainPanel", () => {
     fireEvent.click(screen.getByText("server"))
 
     expect(setSelectedPaneState).toHaveBeenCalledWith({
-      targetName: "conn-1",
+      connectionName: "conn-1",
       session: "dev",
       window: "@2",
       pane: "%3",
@@ -632,7 +632,7 @@ describe("MainPanel", () => {
   test("falls back to window name and pane title when current window has no intelligence metadata", () => {
     vi.mocked(useAppState).mockReturnValue({
       selectedPane: {
-        targetName: "conn-1",
+        connectionName: "conn-1",
         session: "emux",
         window: "@2",
         pane: "%3",
@@ -695,7 +695,7 @@ describe("MainPanel", () => {
   test("hides title segments when no summary data is available", () => {
     vi.mocked(useAppState).mockReturnValue({
       selectedPane: {
-        targetName: "conn-1",
+        connectionName: "conn-1",
         session: "solo",
       },
       selectedAiEvent: null,

@@ -16,6 +16,7 @@ import {
   analyzeSession,
   getConfig,
   type Project,
+  type ConnectionHealth,
 } from "../api/client.js"
 import { getErrorMessage } from "../api/errors.js"
 import { groupLogLines } from "../api/log-parser.js"
@@ -105,27 +106,18 @@ export function Sidebar({
       setSelectedTargetName(null)
       return
     }
-    if (selectedTargetName && connections.some((c) => c.targetName === selectedTargetName)) {
+    if (selectedTargetName && connections.some((c) => c.name === selectedTargetName)) {
       return
     }
-    setSelectedTargetName(connections[0]?.targetName ?? null)
+    setSelectedTargetName(connections[0]?.name ?? null)
   }, [connections, selectedTargetName, setSelectedTargetName])
 
   const loadHealth = useCallback(async () => {
     try {
       const healthData = await listConnectionHealth()
-      const healthMap: Record<
-        string,
-        {
-          targetName: string
-          status: "online" | "offline"
-          checkedAt: string
-          errorCode?: string
-          message?: string
-        }
-      > = {}
+      const healthMap: Record<string, ConnectionHealth> = {}
       for (const h of healthData) {
-        healthMap[h.targetName] = h
+        healthMap[h.name] = h
       }
       setConnectionHealth(healthMap)
     } catch {
@@ -300,7 +292,7 @@ export function Sidebar({
   )
 
   useEffect(() => {
-    const targetName = selectedPane?.targetName
+    const targetName = selectedPane?.connectionName
     const sessionName = selectedPane?.session
     if (!targetName || !sessionName) return
 
@@ -368,7 +360,7 @@ export function Sidebar({
       stopInterval()
     }
   }, [
-    selectedPane?.targetName,
+    selectedPane?.connectionName,
     selectedPane?.session,
     refreshSelectedSessionWindows,
   ])
@@ -379,7 +371,7 @@ export function Sidebar({
   }, [sessions, selectedTargetName])
 
   useEffect(() => {
-    if (!selectedTargetName || selectedPane?.targetName !== selectedTargetName) return
+    if (!selectedTargetName || selectedPane?.connectionName !== selectedTargetName) return
     if (!sessions[selectedTargetName]) return
     if (targetSessions.some((session) => session.name === selectedPane.session)) return
 
@@ -402,13 +394,13 @@ export function Sidebar({
       const windows = windowsResponse.data ?? []
 
       if (windows.length === 0) {
-        setSelectedPane({ targetName: targetName, session: sessionName })
+        setSelectedPane({ connectionName: targetName, session: sessionName })
         return
       }
 
       const initialWindow = windows[0]
       if (!initialWindow) {
-        setSelectedPane({ targetName: targetName, session: sessionName })
+        setSelectedPane({ connectionName: targetName, session: sessionName })
         return
       }
       const initialWindowID = initialWindow.ID
@@ -422,7 +414,7 @@ export function Sidebar({
       const initialPane = panes[0]
 
       setSelectedPane({
-        targetName: targetName,
+        connectionName: targetName,
         session: sessionName,
         window: initialWindowID,
         pane: initialPane?.ID,
@@ -717,7 +709,7 @@ export function Sidebar({
                       key={session.name ?? ""}
                       session={session}
                       isSelected={
-                        selectedPane?.targetName === selectedTargetName &&
+                        selectedPane?.connectionName === selectedTargetName &&
                         selectedPane?.session === session.name
                       }
                       onOpen={handleOpenSession}

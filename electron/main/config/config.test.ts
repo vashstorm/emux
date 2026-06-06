@@ -185,18 +185,9 @@ describe("Config Validation", () => {
 });
 
 describe("Config Normalization", () => {
-  it("generates random ID for empty connection id", () => {
-    const config = defaultConfig();
-    config.connections = [{ id: "", connection_type: "local", host: "", port: 0, user: "", private_key_path: "", known_hosts_path: "" }];
-
-    const normalized = normalizeConfig(config);
-
-    expect(normalized.connections[0].id).toMatch(/^[0-9a-f]{32}$/);
-  });
-
   it("sets default known_hosts_path for SSH", () => {
     const config = defaultConfig();
-    config.connections = [{ id: "test", connection_type: "ssh", host: "example.com", port: 22, user: "user", private_key_path: "", known_hosts_path: "" }];
+    config.connections = [{ name: "remote", connection_type: "ssh", host: "example.com", port: 22, user: "user", private_key_path: "", known_hosts_path: "" }];
 
     const normalized = normalizeConfig(config);
 
@@ -382,7 +373,7 @@ describe("Config Store", () => {
       },
       connections: [
         {
-          id: "test-conn",
+          name: "test-conn",
           type: "ssh",
           privateKeyPath: "~/.ssh/test_key",
           knownHostsPath: "~/.ssh/test_known_hosts",
@@ -420,6 +411,7 @@ describe("Config Store", () => {
 
     expect(cfg.connections).toHaveLength(1);
     expect(cfg.connections[0]!.connection_type).toBe("ssh");
+    expect(cfg.connections[0]!.name).toBe("test-conn");
     expect(cfg.connections[0]!.private_key_path).toBe("~/.ssh/test_key");
     expect(cfg.connections[0]!.known_hosts_path).toBe("~/.ssh/test_known_hosts");
   });

@@ -1,7 +1,9 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest"
 import { SkillService } from "./skills.js"
+import { app } from "electron"
 import * as fs from "fs"
 import * as path from "path"
+import { fileURLToPath } from "url"
 
 vi.mock("electron", () => ({
   app: {
@@ -14,8 +16,53 @@ vi.mock("electron", () => ({
 describe("SkillService", () => {
   let service: SkillService
   let tempDir: string
+  const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../..")
+  const expectedBuiltInSkillIds = [
+    "list_ai_logs",
+    "clear_ai_logs",
+    "analyze_session",
+    "list_tmux_analysis",
+    "cleanup_tmux_analysis",
+    "new_chat",
+    "confirm_action",
+    "cancel_action",
+    "navigate_frontend",
+    "get_current_focus",
+    "toggle_omni",
+    "set_voice",
+    "toggle_continuous_listening",
+    "toggle_vad",
+    "list_projects",
+    "create_project",
+    "update_project",
+    "delete_project",
+    "launch_project",
+    "sync_project_from_tmux",
+    "generate_project_ai_html",
+    "run_project",
+    "invoke_backend_route",
+    "get_config",
+    "check_health",
+    "focus_pane",
+    "read_pane_output",
+    "clear_pane",
+    "split_pane",
+    "send_to_pane",
+    "kill_pane",
+    "list_sessions",
+    "create_session",
+    "rename_session",
+    "delete_session",
+    "create_window",
+    "rename_window",
+    "delete_window",
+    "set_theme",
+    "set_font_size",
+    "set_terminal_font",
+  ]
 
   beforeEach(() => {
+    vi.mocked(app.getAppPath).mockReset()
     tempDir = fs.mkdtempSync("/tmp/skills-test-")
     service = new SkillService(path.join(tempDir, "config.jsonc"))
   })
@@ -114,7 +161,8 @@ describe("SkillService", () => {
 
     it("should remove skill file", () => {
       const created = service.create({ name: "File Delete" })
-      const skillFile = path.join(tempDir, "skills", `${created.id}.json`)
+      const skillFile = path.join(tempDir, "skills", `${created.id}.md`)
+      expect(fs.existsSync(skillFile)).toBe(true)
 
       service.delete(created.id)
       expect(fs.existsSync(skillFile)).toBe(false)
@@ -217,6 +265,71 @@ Read the focused pane.
       expect(reloaded.getById("navigate_frontend")?.enabled).toBe(false)
       expect(reloaded.getById("navigate_frontend")?.description).toBe("Navigate to frontend pages with custom routes")
       expect(reloaded.getById("get_current_focus")).toBeDefined()
+    })
+  })
+
+  describe("built-in skills", () => {
+    it("should load the current built-in skill catalog from the app path", () => {
+      vi.mocked(app.getAppPath).mockReturnValue(repoRoot)
+
+      const builtInService = new SkillService(path.join(tempDir, "config.jsonc"))
+      const skills = builtInService.list()
+
+      expect(skills.map((skill) => skill.id)).toEqual(expectedBuiltInSkillIds)
+      expect(new Set(skills.map((skill) => skill.id)).size).toBe(skills.length)
+      expect(skills).toHaveLength(41)
+
+      for (const skill of skills) {
+        expect(skill.id).toMatch(/^[a-z][a-z0-9_]*$/)
+        expect(skill.name.trim()).not.toBe("")
+        expect(skill.fullPrompt.trim()).not.toBe("")
+        expect(skill.description.trim()).not.toBe("")
+        expect(skill.enabled).toBe(true)
+        expect(skill.sourceFile).toMatch(/\.md$/)
+        expect(fs.existsSync(path.join(repoRoot, "skills", skill.sourceFile ?? ""))).toBe(true)
+      }
+    })
+
+    it("should preserve grouped source order for built-in markdown skills", () => {
+      vi.mocked(app.getAppPath).mockReturnValue(repoRoot)
+
+      const builtInService = new SkillService(path.join(tempDir, "config.jsonc"))
+
+      expect(builtInService.getById("navigate_frontend")?.sourceFile).toBe("navigation.md")
+      expect(builtInService.getById("navigate_frontend")?.sourceOrder).toBe(0)
+      expect(builtInService.getById("get_current_focus")?.sourceOrder).toBe(1)
+      expect(builtInService.getById("send_to_pane")?.sourceFile).toBe(path.join("tmux", "panes.md"))
+      expect(builtInService.getById("send_to_pane")?.sourceOrder).toBe(4)
+    })
+
+    it("should allow config-directory skills to override built-in skills with the same id", () => {
+      vi.mocked(app.getAppPath).mockReturnValue(repoRoot)
+
+      const skillsDir = path.join(tempDir, "skills")
+      fs.mkdirSync(skillsDir, { recursive: true })
+      fs.writeFileSync(
+        path.join(skillsDir, "navigation.md"),
+        `---
+id: navigate_frontend
+name: Custom Navigation
+enabled: false
+---
+
+# Custom Navigation
+
+Only use the customized navigation prompt.
+`,
+        { encoding: "utf-8" }
+      )
+
+      const builtInService = new SkillService(path.join(tempDir, "config.jsonc"))
+      const skill = builtInService.getById("navigate_frontend")
+
+      expect(skill?.name).toBe("Custom Navigation")
+      expect(skill?.enabled).toBe(false)
+      expect(skill?.sourceFile).toBe("navigation.md")
+      expect(skill?.fullPrompt).toContain("customized navigation prompt")
+      expect(builtInService.getById("get_current_focus")).toBeDefined()
     })
   })
 })

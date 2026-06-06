@@ -10,7 +10,7 @@ import type {
 import type { WindowInfo, OperationResponse } from '../../../shared/types.js'
 import { ipcResultOk, ipcResultErr, type IpcResult } from '../../../shared/ipc.js'
 import log from 'electron-log/main'
-import { getStoredConnectionTargetName, getStoredConnectionType } from './connection-utils.js'
+import { getStoredConnectionName, getStoredConnectionType } from './connection-utils.js'
 import { AiUsageRepository } from '../../storage/ai-usage.js'
 import type { AiUsageEvent } from '../../storage/ai-usage.js'
 
@@ -93,7 +93,7 @@ export function createWindowsHandlers(appState: AppState) {
   function getConnectionType(targetName: string): string | undefined {
     if (!configStore) return undefined
     const config = configStore.snapshot()
-    const connection = config.connections?.find(c => getStoredConnectionTargetName(c) === targetName)
+    const connection = config.connections?.find(c => getStoredConnectionName(c) === targetName)
     return connection ? getStoredConnectionType(connection) : undefined
   }
 

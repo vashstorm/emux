@@ -106,7 +106,7 @@ beforeEach(() => {
   vi.mocked(workspaceUrl.fromSelectedPane).mockImplementation((pane: SelectedPane | null) => {
     if (!pane) return null
     return {
-      connection: pane.targetName,
+      connection: pane.connectionName,
       session: pane.session,
       window: pane.window,
       pane: pane.pane,
@@ -175,7 +175,7 @@ describe("useWorkspaceNavigation", () => {
 
       vi.mocked(workspaceUrl.parseWorkspaceUrl).mockReturnValue(location)
       vi.mocked(workspaceUrl.toSelectedPane).mockReturnValue({
-        targetName: "local",
+        connectionName: "local",
         session: "session1",
       })
 
@@ -189,7 +189,7 @@ describe("useWorkspaceNavigation", () => {
 
       expect(vi.mocked(apiClient.listSessions)).not.toHaveBeenCalled()
 
-      mockConnections = [{ targetName: "local", type: "local" }]
+      mockConnections = [{ name: "local", type: "local" }]
 
       act(() => {
         rerender()
@@ -202,11 +202,11 @@ describe("useWorkspaceNavigation", () => {
       const location = { connection: "local", session: "session1" }
       vi.mocked(workspaceUrl.parseWorkspaceUrl).mockReturnValue(location)
       vi.mocked(workspaceUrl.toSelectedPane).mockReturnValue({
-        targetName: "local",
+        connectionName: "local",
         session: "session1",
       })
 
-      mockConnections = [{ targetName: "local", type: "local" }]
+      mockConnections = [{ name: "local", type: "local" }]
 
       vi.mocked(apiClient.listSessions).mockResolvedValue({
         targetName: "local",
@@ -281,13 +281,13 @@ describe("useWorkspaceNavigation", () => {
 
       vi.mocked(workspaceUrl.parseWorkspaceUrl).mockReturnValue(location)
       vi.mocked(workspaceUrl.toSelectedPane).mockReturnValue({
-        targetName: "local",
+        connectionName: "local",
         session: "session1",
         window: "window1",
         pane: "pane1",
       })
 
-      mockConnections = [{ targetName: "local", type: "local" }]
+      mockConnections = [{ name: "local", type: "local" }]
 
       vi.mocked(apiClient.listSessions).mockResolvedValue({
         targetName: "local",
@@ -349,11 +349,11 @@ describe("useWorkspaceNavigation", () => {
 
       vi.mocked(workspaceUrl.parseWorkspaceUrl).mockReturnValue(location)
       vi.mocked(workspaceUrl.toSelectedPane).mockReturnValue({
-        targetName: "local",
+        connectionName: "local",
         session: "nonexistent-session",
       })
 
-      mockConnections = [{ targetName: "local", type: "local" }]
+      mockConnections = [{ name: "local", type: "local" }]
 
       vi.mocked(apiClient.listSessions).mockResolvedValue({
         targetName: "local",
@@ -375,11 +375,11 @@ describe("useWorkspaceNavigation", () => {
 
       vi.mocked(workspaceUrl.parseWorkspaceUrl).mockReturnValue(location)
       vi.mocked(workspaceUrl.toSelectedPane).mockReturnValue({
-        targetName: "local",
+        connectionName: "local",
         session: "session1",
       })
 
-      mockConnections = [{ targetName: "local", type: "local" }]
+      mockConnections = [{ name: "local", type: "local" }]
       vi.mocked(apiClient.listSessions).mockRejectedValue(new Error("Connection not found"))
 
       renderHook(() => useWorkspaceNavigation())
@@ -396,12 +396,12 @@ describe("useWorkspaceNavigation", () => {
 
       vi.mocked(workspaceUrl.parseWorkspaceUrl).mockReturnValue(location)
       vi.mocked(workspaceUrl.toSelectedPane).mockReturnValue({
-        targetName: "local",
+        connectionName: "local",
         session: "session1",
         window: "nonexistent-window",
       })
 
-      mockConnections = [{ targetName: "local", type: "local" }]
+      mockConnections = [{ name: "local", type: "local" }]
 
       vi.mocked(apiClient.listSessions).mockResolvedValue({
         targetName: "local",
@@ -437,13 +437,13 @@ describe("useWorkspaceNavigation", () => {
 
       vi.mocked(workspaceUrl.parseWorkspaceUrl).mockReturnValue(location)
       vi.mocked(workspaceUrl.toSelectedPane).mockReturnValue({
-        targetName: "local",
+        connectionName: "local",
         session: "session1",
         window: "window1",
         pane: "nonexistent-pane",
       })
 
-      mockConnections = [{ targetName: "local", type: "local" }]
+      mockConnections = [{ name: "local", type: "local" }]
 
       vi.mocked(apiClient.listSessions).mockResolvedValue({
         targetName: "local",
@@ -503,7 +503,7 @@ describe("useWorkspaceNavigation", () => {
   describe("selectedPane change -> URL write", () => {
     it("should call pushState when selectedPane changes from null to session", () => {
       vi.mocked(workspaceUrl.parseWorkspaceUrl).mockReturnValue(null)
-      mockConnections = [{ targetName: "local", type: "local" }]
+      mockConnections = [{ name: "local", type: "local" }]
 
       mockSelectedPane = null
       vi.mocked(workspaceUrl.getWorkspaceHistoryAction).mockReturnValue("push")
@@ -513,7 +513,7 @@ describe("useWorkspaceNavigation", () => {
 
       const { rerender } = renderHook(() => useWorkspaceNavigation())
 
-      mockSelectedPane = { targetName: "local", session: "session1" }
+      mockSelectedPane = { connectionName: "local", session: "session1" }
 
       act(() => {
         rerender()
@@ -524,10 +524,10 @@ describe("useWorkspaceNavigation", () => {
 
     it("should call replaceState when pane-only change within same window", () => {
       vi.mocked(workspaceUrl.parseWorkspaceUrl).mockReturnValue(null)
-      mockConnections = [{ targetName: "local", type: "local" }]
+      mockConnections = [{ name: "local", type: "local" }]
 
       mockSelectedPane = {
-        targetName: "local",
+        connectionName: "local",
         session: "session1",
         window: "window1",
         pane: "pane1",
@@ -540,7 +540,7 @@ describe("useWorkspaceNavigation", () => {
       const { rerender } = renderHook(() => useWorkspaceNavigation())
 
       mockSelectedPane = {
-        targetName: "local",
+        connectionName: "local",
         session: "session1",
         window: "window1",
         pane: "pane2",
@@ -560,9 +560,9 @@ describe("useWorkspaceNavigation", () => {
 
     it("should call pushState when session changes", () => {
       vi.mocked(workspaceUrl.parseWorkspaceUrl).mockReturnValue(null)
-      mockConnections = [{ targetName: "local", type: "local" }]
+      mockConnections = [{ name: "local", type: "local" }]
 
-      mockSelectedPane = { targetName: "local", session: "session1" }
+      mockSelectedPane = { connectionName: "local", session: "session1" }
       vi.mocked(workspaceUrl.getWorkspaceHistoryAction).mockReturnValue("push")
       vi.mocked(workspaceUrl.formatWorkspaceUrl).mockReturnValue(
         "?connection=local&session=session2",
@@ -570,7 +570,7 @@ describe("useWorkspaceNavigation", () => {
 
       const { rerender } = renderHook(() => useWorkspaceNavigation())
 
-      mockSelectedPane = { targetName: "local", session: "session2" }
+      mockSelectedPane = { connectionName: "local", session: "session2" }
 
       act(() => {
         rerender()
@@ -581,9 +581,9 @@ describe("useWorkspaceNavigation", () => {
 
     it("should call replaceState with base URL when selectedPane becomes null", () => {
       vi.mocked(workspaceUrl.parseWorkspaceUrl).mockReturnValue(null)
-      mockConnections = [{ targetName: "local", type: "local" }]
+      mockConnections = [{ name: "local", type: "local" }]
 
-      mockSelectedPane = { targetName: "local", session: "session1" }
+      mockSelectedPane = { connectionName: "local", session: "session1" }
       vi.mocked(workspaceUrl.getWorkspaceHistoryAction).mockReturnValue("replace")
       vi.mocked(workspaceUrl.formatWorkspaceUrl).mockImplementation((location: unknown) => {
         if (!location) return ""
@@ -603,9 +603,9 @@ describe("useWorkspaceNavigation", () => {
 
     it("should skip duplicate URL writes", () => {
       vi.mocked(workspaceUrl.parseWorkspaceUrl).mockReturnValue(null)
-      mockConnections = [{ targetName: "local", type: "local" }]
+      mockConnections = [{ name: "local", type: "local" }]
 
-      mockSelectedPane = { targetName: "local", session: "session1" }
+      mockSelectedPane = { connectionName: "local", session: "session1" }
       vi.mocked(workspaceUrl.formatWorkspaceUrl).mockReturnValue(
         "?connection=local&session=session1",
       )
@@ -627,7 +627,7 @@ describe("useWorkspaceNavigation", () => {
   describe("popstate event handling", () => {
     it("should restore from URL without calling pushState/replaceState during popstate", async () => {
       vi.mocked(workspaceUrl.parseWorkspaceUrl).mockReturnValue(null)
-      mockConnections = [{ targetName: "local", type: "local" }]
+      mockConnections = [{ name: "local", type: "local" }]
 
       renderHook(() => useWorkspaceNavigation())
 
@@ -643,7 +643,7 @@ describe("useWorkspaceNavigation", () => {
         session: "session2",
       })
       vi.mocked(workspaceUrl.toSelectedPane).mockReturnValue({
-        targetName: "local",
+        connectionName: "local",
         session: "session2",
       })
 
@@ -658,7 +658,7 @@ describe("useWorkspaceNavigation", () => {
 
     it("should handle popstate with null URL", async () => {
       vi.mocked(workspaceUrl.parseWorkspaceUrl).mockReturnValue(null)
-      mockConnections = [{ targetName: "local", type: "local" }]
+      mockConnections = [{ name: "local", type: "local" }]
 
       renderHook(() => useWorkspaceNavigation())
 
@@ -685,7 +685,7 @@ describe("useWorkspaceNavigation", () => {
         session: "session1",
       })
       vi.mocked(workspaceUrl.toSelectedPane).mockReturnValue({
-        targetName: "local",
+        connectionName: "local",
         session: "session1",
       })
 
@@ -707,7 +707,7 @@ describe("useWorkspaceNavigation", () => {
         connection: "local",
         session: "nonexistent-session",
       })
-      mockConnections = [{ targetName: "local", type: "local" }]
+      mockConnections = [{ name: "local", type: "local" }]
       mockSelectedPane = null
 
       vi.mocked(apiClient.listSessions).mockResolvedValue({
@@ -729,7 +729,7 @@ describe("useWorkspaceNavigation", () => {
         "?connection=local&session=session1",
       )
       vi.mocked(workspaceUrl.getWorkspaceHistoryAction).mockReturnValue("push")
-      mockSelectedPane = { targetName: "local", session: "session1" }
+      mockSelectedPane = { connectionName: "local", session: "session1" }
 
       act(() => {
         rerender()
@@ -740,7 +740,7 @@ describe("useWorkspaceNavigation", () => {
 
     it("should allow URL write after popstate sets selectedPane to same value", async () => {
       vi.mocked(workspaceUrl.parseWorkspaceUrl).mockReturnValue(null)
-      mockConnections = [{ targetName: "local", type: "local" }]
+      mockConnections = [{ name: "local", type: "local" }]
       mockSelectedPane = null
 
       const { rerender } = renderHook(() => useWorkspaceNavigation())
@@ -765,7 +765,7 @@ describe("useWorkspaceNavigation", () => {
         "?connection=local&session=session1",
       )
       vi.mocked(workspaceUrl.getWorkspaceHistoryAction).mockReturnValue("push")
-      mockSelectedPane = { targetName: "local", session: "session1" }
+      mockSelectedPane = { connectionName: "local", session: "session1" }
 
       act(() => {
         rerender()

@@ -354,11 +354,11 @@ export const WindowTabs = memo(function WindowTabs({
   }
 
   const tabSxBase = {
-    minHeight: 34,
-    height: 34,
-    padding: "0 13px",
+    minHeight: 38,
+    height: 38,
+    padding: "0 14px",
     textTransform: "none" as const,
-    borderRadius: "8px",
+    borderRadius: "8px 8px 0 0",
     gap: 1,
     flexDirection: "row" as const,
     flexShrink: 0,
@@ -372,8 +372,9 @@ export const WindowTabs = memo(function WindowTabs({
       data-testid="window-tabs"
       sx={{
         display: "flex",
-        alignItems: "center",
+        alignItems: "flex-end",
         minHeight: 52,
+        height: 52,
         paddingX: "calc(var(--spacing-lg) - 6px)",
         paddingY: 0,
         background: "var(--color-panel)",
@@ -389,20 +390,23 @@ export const WindowTabs = memo(function WindowTabs({
         sx={{
           minHeight: "unset",
           width: "100%",
+          height: "100%",
           overflow: "hidden",
           "& .MuiTabs-scroller": {
             overflow: "auto hidden !important",
-            paddingTop: "9px",
-            paddingBottom: "9px",
+            height: "100%",
+            display: "flex",
+            alignItems: "flex-end",
           },
           "& .MuiTabs-indicator": {
             display: "none",
           },
           "& .MuiTabs-flexContainer": {
             gap: "0px",
-            alignItems: "center",
+            alignItems: "flex-end",
             paddingLeft: "6px",
             paddingRight: "6px",
+            height: "100%",
           },
         }}
       >
@@ -432,6 +436,10 @@ export const WindowTabs = memo(function WindowTabs({
             typeof window.attentionCount === "number" &&
             window.attentionCount > 0
 
+          const activeBg = hasNonDefaultStatus
+            ? statusTone.selectedBackgroundColor
+            : "var(--color-background)"
+
           return (
             <Tab
               key={window.id}
@@ -443,35 +451,35 @@ export const WindowTabs = memo(function WindowTabs({
               disableFocusRipple
               sx={{
                 ...tabSxBase,
+                minHeight: isActive ? "40px !important" : "38px !important",
+                height: isActive ? "40px !important" : "38px !important",
                 position: "relative",
                 maxWidth: isActive ? 260 : 160,
-                marginRight: "8px",
-                /* Active tab: filled background with subtle gradient */
-                background: isActive
-                  ? (theme) =>
-                      hasNonDefaultStatus
-                        ? statusTone.selectedBackgroundColor
-                        : "var(--color-accent-subtle)"
-                  : "var(--color-surface)",
+                marginRight: 0,
+                background: isActive ? activeBg : "transparent",
                 border: "2px solid",
-                borderColor: isActive
-                  ? "var(--color-panel-border)"
-                  : "transparent",
+                borderTopColor: isActive ? "var(--color-panel-border)" : "color-mix(in srgb, var(--color-panel-border) 35%, transparent)",
+                borderLeftColor: isActive ? "var(--color-panel-border)" : "color-mix(in srgb, var(--color-panel-border) 35%, transparent)",
+                borderRightColor: isActive ? "var(--color-panel-border)" : "color-mix(in srgb, var(--color-panel-border) 35%, transparent)",
+                borderBottomColor: isActive ? activeBg : "transparent",
                 color: isActive
                   ? hasNonDefaultStatus
                     ? statusTone.color
-                    : "var(--color-accent)"
+                    : "var(--color-text)"
                   : "var(--color-text-muted)",
                 fontWeight: isActive ? 600 : 400,
-                transform: isActive ? "translateY(0)" : "none",
-                boxShadow: isActive ? "var(--shadow-sm)" : "none",
+                zIndex: isActive ? 2 : 1,
+                marginBottom: isActive ? "-2px !important" : "0px !important",
+                bottom: "0px",
+                transform: "none",
+                boxShadow: "none",
                 transition: "all var(--transition-fast)",
                 "&:hover": {
-                  background: isActive
-                    ? undefined
-                    : "var(--color-surface-hover)",
-                  borderColor: isActive ? undefined : "var(--color-panel-border)",
-                  transform: "translateY(0)",
+                  background: isActive ? undefined : "var(--color-surface)",
+                  borderTopColor: isActive ? undefined : "color-mix(in srgb, var(--color-panel-border) 60%, transparent)",
+                  borderLeftColor: isActive ? undefined : "color-mix(in srgb, var(--color-panel-border) 60%, transparent)",
+                  borderRightColor: isActive ? undefined : "color-mix(in srgb, var(--color-panel-border) 60%, transparent)",
+                  borderBottomColor: isActive ? undefined : "transparent",
                   color: isActive ? undefined : "var(--color-text)",
                 },
               }}

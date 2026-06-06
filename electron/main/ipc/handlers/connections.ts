@@ -15,7 +15,7 @@ import type { ConnectionConfig, ConnectionHealth } from '../../../shared/types.j
 import { ipcResultOk, ipcResultErr, type IpcResult } from '../../../shared/ipc.js'
 import log from 'electron-log/main'
 import {
-  getStoredConnectionTargetName,
+  getStoredConnectionName,
   getStoredConnectionType,
   toRendererConnection,
   toStoredConnection,
@@ -44,9 +44,9 @@ export function createConnectionsHandlers(appState: AppState) {
         return ipcResultErr({ code: 'not_found', message: 'Config not initialized' })
       }
       const config = configStore.snapshot()
-      const connection = config.connections?.find(c => getStoredConnectionTargetName(c) === payload.targetName)
+      const connection = config.connections?.find(c => getStoredConnectionName(c) === payload.name)
       if (!connection) {
-        return ipcResultErr({ code: 'not_found', message: `Connection ${payload.targetName} not found` })
+        return ipcResultErr({ code: 'not_found', message: `Connection ${payload.name} not found` })
       }
       return ipcResultOk(toRendererConnection(connection))
     } catch (err) {
@@ -64,20 +64,19 @@ export function createConnectionsHandlers(appState: AppState) {
         return ipcResultErr({ code: 'bad_request', message: 'Only local connections are supported in V1' })
       }
       const config = configStore.snapshot()
-      const existing = config.connections?.find(c => getStoredConnectionTargetName(c) === payload.targetName)
+      const existing = config.connections?.find(c => getStoredConnectionName(c) === payload.name)
       if (existing) {
-        return ipcResultErr({ code: 'conflict', message: `Connection ${payload.targetName} already exists` })
+        return ipcResultErr({ code: 'conflict', message: `Connection ${payload.name} already exists` })
       }
       const newConnection: ConnectionConfig = {
-        id: payload.id || crypto.randomUUID(),
-        targetName: payload.targetName,
+        name: payload.name,
         type: 'local',
       }
       const newConnections = [...(config.connections || []), toStoredConnection(newConnection)]
       await configStore.update((c) => {
         c.connections = newConnections
       })
-      log.info('Connection created:', payload.targetName)
+      log.info('Connection created:', payload.name)
       return ipcResultOk(newConnection)
     } catch (err) {
       log.error('Connections create error:', err)
@@ -94,13 +93,13 @@ export function createConnectionsHandlers(appState: AppState) {
         return ipcResultErr({ code: 'bad_request', message: 'Only local connections are supported in V1' })
       }
       const config = configStore.snapshot()
-      const index = config.connections?.findIndex(c => getStoredConnectionTargetName(c) === payload.targetName)
+      const index = config.connections?.findIndex(c => getStoredConnectionName(c) === payload.name)
       if (index === undefined || index < 0) {
-        return ipcResultErr({ code: 'not_found', message: `Connection ${payload.targetName} not found` })
+        return ipcResultErr({ code: 'not_found', message: `Connection ${payload.name} not found` })
       }
       const existingConnection = config.connections[index]
       if (!existingConnection) {
-        return ipcResultErr({ code: 'not_found', message: `Connection ${payload.targetName} not found` })
+        return ipcResultErr({ code: 'not_found', message: `Connection ${payload.name} not found` })
       }
       const updatedConnection = {
         ...toRendererConnection(existingConnection),
@@ -111,7 +110,7 @@ export function createConnectionsHandlers(appState: AppState) {
       await configStore.update((c) => {
         c.connections = newConnections
       })
-      log.info('Connection updated:', payload.targetName)
+      log.info('Connection updated:', payload.name)
       return ipcResultOk(updatedConnection)
     } catch (err) {
       log.error('Connections update error:', err)
@@ -125,17 +124,17 @@ export function createConnectionsHandlers(appState: AppState) {
         return ipcResultErr({ code: 'not_found', message: 'Config not initialized' })
       }
       const config = configStore.snapshot()
-      const index = config.connections?.findIndex(c => getStoredConnectionTargetName(c) === payload.targetName)
+      const index = config.connections?.findIndex(c => getStoredConnectionName(c) === payload.name)
       if (index === undefined || index < 0) {
-        return ipcResultErr({ code: 'not_found', message: `Connection ${payload.targetName} not found` })
+        return ipcResultErr({ code: 'not_found', message: `Connection ${payload.name} not found` })
       }
       const newConnections = (config.connections || []).filter(
-        c => getStoredConnectionTargetName(c) !== payload.targetName
+        c => getStoredConnectionName(c) !== payload.name
       )
       await configStore.update((c) => {
         c.connections = newConnections
       })
-      log.info('Connection deleted:', payload.targetName)
+      log.info('Connection deleted:', payload.name)
       return ipcResultOk(undefined)
     } catch (err) {
       log.error('Connections delete error:', err)
@@ -145,21 +144,21 @@ export function createConnectionsHandlers(appState: AppState) {
 
   const connectionsHealth = async (payload: ConnectionsHealthPayload): Promise<IpcResult<ConnectionHealth>> => {
     try {
-      const connectionType = getConnectionType(payload.targetName)
+      const connectionType = getConnectionType(payload.name)
       if (connectionType !== 'local') {
         return ipcResultErr({ code: 'bad_request', message: 'Only local connections are supported in V1' })
       }
       if (!tmuxAdapter) {
-        return ipcResultOk({ targetName: payload.targetName, alive: false, error: 'Tmux adapter not initialized' })
+        return ipcResultOk({ name: payload.name, alive: false, error: 'Tmux adapter not initialized' })
       }
       try {
         const sessions = await tmuxAdapter.listSessions()
-        return ipcResultOk({ targetName: payload.targetName, alive: true })
+        return ipcResultOk({ name: payload.name, alive: true })
       } catch (err) {
         if (err instanceof TmuxError && err.code === 'not_found') {
-          return ipcResultOk({ targetName: payload.targetName, alive: false, error: 'tmux not found or not available' })
+          return ipcResultOk({ name: payload.name, alive: false, error: 'tmux not found or not available' })
         }
-        return ipcResultOk({ targetName: payload.targetName, alive: false, error: String(err) })
+        return ipcResultOk({ name: payload.name, alive: false, error: String(err) })
       }
     } catch (err) {
       log.error('Connections health error:', err)
@@ -175,21 +174,21 @@ export function createConnectionsHandlers(appState: AppState) {
       const config = configStore.snapshot()
       const connections = config.connections || []
       const healthPromises = connections.map(async (conn): Promise<ConnectionHealth> => {
-        const targetName = getStoredConnectionTargetName(conn)
+        const name = getStoredConnectionName(conn)
         if (getStoredConnectionType(conn) !== 'local') {
-          return { targetName, alive: false, error: 'Unsupported connection type' }
+          return { name, alive: false, error: 'Unsupported connection type' }
         }
         if (!tmuxAdapter) {
-          return { targetName, alive: false, error: 'Tmux adapter not initialized' }
+          return { name, alive: false, error: 'Tmux adapter not initialized' }
         }
         try {
           await tmuxAdapter.listSessions()
-          return { targetName, alive: true }
+          return { name, alive: true }
         } catch (err) {
           if (err instanceof TmuxError && err.code === 'not_found') {
-            return { targetName, alive: false, error: 'tmux not found' }
+            return { name, alive: false, error: 'tmux not found' }
           }
-          return { targetName, alive: false, error: String(err) }
+          return { name, alive: false, error: String(err) }
         }
       })
       const results = await Promise.all(healthPromises)
@@ -203,7 +202,7 @@ export function createConnectionsHandlers(appState: AppState) {
   function getConnectionType(targetName: string): string | undefined {
     if (!configStore) return undefined
     const config = configStore.snapshot()
-    const connection = config.connections?.find(c => getStoredConnectionTargetName(c) === targetName)
+    const connection = config.connections?.find(c => getStoredConnectionName(c) === targetName)
     return connection ? getStoredConnectionType(connection) : undefined
   }
 

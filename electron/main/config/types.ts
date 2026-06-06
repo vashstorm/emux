@@ -16,13 +16,13 @@ export interface TmuxConfig {
 }
 
 export interface ConnectionConfig {
-  id: string;
   connection_type: string;
   host: string;
   port: number;
   user: string;
   private_key_path: string;
   known_hosts_path: string;
+  name: string;
 }
 
 export interface UIConfig {
