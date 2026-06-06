@@ -221,9 +221,25 @@ export function registerIpcHandlers(appState: AppState, mainWindow: BrowserWindo
     return await windowsHandlers['windows:delete'](payload)
   }))
 
+  ipcMain.handle('windows:rename', wrapWithValidation(async (_event, payload) => {
+    return await windowsHandlers['windows:rename'](payload)
+  }))
+
   // Panes handlers
   ipcMain.handle('panes:list', wrapWithValidation(async (_event, payload) => {
     return await panesHandlers['panes:list'](payload)
+  }))
+
+  ipcMain.handle('panes:sendKeys', wrapWithValidation(async (_event, payload) => {
+    return await panesHandlers['panes:sendKeys'](payload)
+  }))
+
+  ipcMain.handle('panes:capture', wrapWithValidation(async (_event, payload) => {
+    return await panesHandlers['panes:capture'](payload)
+  }))
+
+  ipcMain.handle('panes:clear', wrapWithValidation(async (_event, payload) => {
+    return await panesHandlers['panes:clear'](payload)
   }))
 
   ipcMain.handle('panes:split', wrapWithValidation(async (_event, payload) => {

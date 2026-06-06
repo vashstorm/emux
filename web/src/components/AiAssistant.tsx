@@ -26,6 +26,7 @@ import {
   isVoiceAudioDeltaEvent,
   isVoiceTranscriptDeltaEvent,
   isVoiceTranscriptDoneEvent,
+  isVoiceTranscriptCorrectedEvent,
   isVoiceIntentReceivedEvent,
   isVoiceActionResultEvent,
   isVoiceErrorEvent,
@@ -47,6 +48,29 @@ import {
   listSessions,
   listWindows,
   renameSession,
+  createWindow,
+  killWindow,
+  renameWindow,
+  splitPane,
+  killPane,
+  sendKeysToPane,
+  capturePane,
+  clearPane,
+  createProject,
+  updateProject,
+  deleteProject,
+  launchProject,
+  syncProjectFromTmux,
+  generateProjectAiHtml,
+  analyzeSession,
+  listAiStats,
+  cleanupAiStats,
+  listAiLogs,
+  clearAiLogs,
+  fetchHealth,
+  getConnectionHealth,
+  updateConfig,
+  type AppConfig,
   type OmniConversationMessage,
   type PaneInfo,
   type Project,
@@ -218,18 +242,87 @@ function matchesText(value: string, query: string): boolean {
   return value.toLowerCase() === query.toLowerCase()
 }
 
-function findWindow(windows: WindowInfo[], query: string | null): WindowInfo | undefined {
-  if (!query) return windows.find((windowInfo) => windowInfo.Active) ?? windows[0]
-  return (
-    windows.find(
-      (windowInfo) =>
-        windowInfo.ID === query ||
-        matchesText(windowInfo.Name, query) ||
-        String(windowInfo.Index) === query,
-    ) ??
-    windows.find((windowInfo) => windowInfo.Active) ??
-    windows[0]
+function parseChineseInteger(value: string): number | null {
+  const digits: Record<string, number> = {
+    一: 1,
+    二: 2,
+    两: 2,
+    三: 3,
+    四: 4,
+    五: 5,
+    六: 6,
+    七: 7,
+    八: 8,
+    九: 9,
+  }
+  if (value === "十") return 10
+  const teenMatch = value.match(/^十([一二两三四五六七八九])$/)
+  if (teenMatch?.[1]) return 10 + digits[teenMatch[1]]!
+  const tensMatch = value.match(/^([一二两三四五六七八九])十([一二两三四五六七八九])?$/)
+  if (tensMatch?.[1]) {
+    return digits[tensMatch[1]]! * 10 + (tensMatch[2] ? digits[tensMatch[2]]! : 0)
+  }
+  return digits[value] ?? null
+}
+
+function parseOrdinal(value: string | null): number | null {
+  if (!value) return null
+  const normalized = value.trim().toLowerCase()
+  if (!normalized) return null
+
+  const numeric = normalized.match(/^第?\s*(\d+)\s*(?:个|号|#|st|nd|rd|th)?$/)
+  if (numeric?.[1]) {
+    const parsed = Number(numeric[1])
+    return Number.isInteger(parsed) && parsed > 0 ? parsed : null
+  }
+
+  const chinese = normalized.match(/^第?\s*([一二两三四五六七八九十]+)\s*(?:个|号)?$/)
+  if (chinese?.[1]) {
+    const parsed = parseChineseInteger(chinese[1])
+    return parsed && parsed > 0 ? parsed : null
+  }
+
+  return null
+}
+
+function sortWindowsForVoiceSelection(windows: WindowInfo[]): WindowInfo[] {
+  return [...windows].sort((a, b) => a.Index - b.Index)
+}
+
+function findWindowByVoiceTarget(
+  windows: WindowInfo[],
+  query: string | null,
+  ordinal: number | null = null,
+  fallbackWhenQueryMisses = true,
+): WindowInfo | undefined {
+  const ordered = sortWindowsForVoiceSelection(windows)
+  if (ordinal !== null) {
+    return ordered[ordinal - 1]
+  }
+  if (!query) return windows.find((windowInfo) => windowInfo.Active) ?? ordered[0]
+
+  const trimmedQuery = query.trim()
+  const idOrNameMatch = windows.find(
+    (windowInfo) =>
+      windowInfo.ID === trimmedQuery ||
+      matchesText(windowInfo.Name, trimmedQuery),
   )
+  if (idOrNameMatch) return idOrNameMatch
+
+  const queryOrdinal = parseOrdinal(trimmedQuery)
+  if (queryOrdinal !== null) {
+    return ordered[queryOrdinal - 1]
+  }
+
+  const indexMatch = windows.find((windowInfo) => String(windowInfo.Index) === trimmedQuery)
+  if (indexMatch) return indexMatch
+
+  if (!fallbackWhenQueryMisses) return undefined
+  return windows.find((windowInfo) => windowInfo.Active) ?? ordered[0]
+}
+
+function findWindow(windows: WindowInfo[], query: string | null): WindowInfo | undefined {
+  return findWindowByVoiceTarget(windows, query)
 }
 
 function findPane(panes: PaneInfo[], query: string | null): PaneInfo | undefined {
@@ -299,6 +392,72 @@ function voiceErrorMessage(error: OmniClientError): string {
     return error.message
   }
   return error.message || "Connection failed"
+}
+
+function parseVoiceConfirmation(text: string): "confirm" | "cancel" | null {
+  const normalized = text
+    .toLowerCase()
+    .replace(/[^\p{L}\p{N}]+/gu, " ")
+    .trim()
+    .replace(/\s+/g, " ")
+  const compact = normalized.replace(/\s/g, "")
+  if (!normalized && !compact) return null
+
+  const exactCancel = new Set([
+    "cancel",
+    "no",
+    "stop",
+    "abort",
+    "reject",
+    "never mind",
+    "nevermind",
+    "取消",
+    "不",
+    "不要",
+    "停止",
+    "算了",
+    "别",
+    "不行",
+    "否",
+    "拒绝",
+    "不确认",
+  ])
+  const exactConfirm = new Set([
+    "confirm",
+    "yes",
+    "ok",
+    "okay",
+    "sure",
+    "do it",
+    "proceed",
+    "approve",
+    "go ahead",
+    "确认",
+    "确定",
+    "可以",
+    "好",
+    "好的",
+    "是",
+    "是的",
+    "执行",
+    "同意",
+    "继续",
+  ])
+
+  if (exactCancel.has(normalized) || exactCancel.has(compact)) return "cancel"
+  if (exactConfirm.has(normalized) || exactConfirm.has(compact)) return "confirm"
+
+  const cancelPhrases = ["cancel", "abort", "reject", "停止", "取消", "算了", "不要", "不行", "拒绝", "不确认"]
+  if (cancelPhrases.some((phrase) => normalized.includes(phrase) || compact.includes(phrase))) {
+    return "cancel"
+  }
+
+  const confirmPhrases = ["confirm", "proceed", "approve", "go ahead", "do it", "确认", "确定", "可以", "执行", "同意", "继续"]
+  if (confirmPhrases.some((phrase) => normalized.includes(phrase) || compact.includes(phrase))) {
+    return "confirm"
+  }
+
+  return null
 }
 
 async function openMicrophonePermissions(): Promise<void> {
@@ -378,6 +537,8 @@ export function AiAssistant() {
   const chatRef = useRef<HTMLDivElement | null>(null)
   const assistantDraftRef = useRef("")
   const audioMutedRef = useRef(false)
+  const omniPendingConfirmationRef = useRef(omniPendingConfirmation)
+  const lastSuccessfulConfirmationAtRef = useRef(0)
   const suppressAssistantOutputRef = useRef(false)
   const resizeStartRef = useRef<ResizeStart | null>(null)
   const dragStartRef = useRef<DragStart | null>(null)
@@ -387,6 +548,9 @@ export function AiAssistant() {
   const tokenMeterContainerRef = useRef<HTMLDivElement | null>(null)
 
   const prevTotalRef = useRef(0)
+  const omniTranscriptRef = useRef(omniTranscript)
+  const pendingTranscriptCorrectionRef = useRef<string | null>(null)
+  const lastFinalTranscriptAtRef = useRef(0)
 
   useEffect(() => {
     const handleLauncherPosChange = (event: Event) => {
@@ -471,8 +635,14 @@ export function AiAssistant() {
     omniStatusRef.current = omniStatus
   }, [omniStatus])
   useEffect(() => {
+    omniTranscriptRef.current = omniTranscript
+  }, [omniTranscript])
+  useEffect(() => {
     audioMutedRef.current = audioMuted
   }, [audioMuted])
+  useEffect(() => {
+    omniPendingConfirmationRef.current = omniPendingConfirmation
+  }, [omniPendingConfirmation])
   useEffect(() => {
     let cancelled = false
     const loadMicState = async () => {
@@ -531,6 +701,8 @@ export function AiAssistant() {
     setMicCapturing(false)
     setAudioBars(new Array(LEVEL_SEGMENTS).fill(false))
     assistantDraftRef.current = ""
+    pendingTranscriptCorrectionRef.current = null
+    lastFinalTranscriptAtRef.current = 0
     setAssistantDraft("")
     setHistory([])
     setTokenUsage({ last: null, total: emptyTokenUsage() })
@@ -631,7 +803,8 @@ export function AiAssistant() {
         stringParam(params, ["target_name", "targetName"]) ??
         selectedPane?.connectionName ??
         selectedTargetName
-      const sessionName = stringParam(params, ["session", "session_name", "sessionName"])
+      const sessionName =
+        stringParam(params, ["session", "session_name", "sessionName"]) ?? selectedPane?.session
 
       if (!targetName || !sessionName) {
         setError({
@@ -641,7 +814,26 @@ export function AiAssistant() {
         return
       }
 
-      const windowQuery = stringParam(params, ["window", "window_name", "windowName"])
+      const windowQuery = stringParam(params, [
+        "window",
+        "window_name",
+        "windowName",
+        "window_id",
+        "windowId",
+        "window_index",
+        "windowIndex",
+        "index",
+        "position",
+        "ordinal",
+      ])
+      const windowOrdinal =
+        stringParam(params, ["window_index", "windowIndex", "index", "position", "ordinal"])
+          ? parseOrdinal(
+              stringParam(params, ["window_index", "windowIndex", "index", "position", "ordinal"]),
+            )
+          : windowQuery && /^第/.test(windowQuery.trim())
+            ? parseOrdinal(windowQuery)
+            : null
       const paneQuery = stringParam(params, ["pane", "pane_index", "paneIndex"])
 
       try {
@@ -654,7 +846,7 @@ export function AiAssistant() {
         const windows = windowsResponse.data ?? []
         setWindows(targetName, sessionName, windows)
 
-        const selectedWindow = findWindow(windows, windowQuery)
+        const selectedWindow = findWindowByVoiceTarget(windows, windowQuery, windowOrdinal)
         if (!selectedWindow) {
           setSelectedPane({ connectionName: targetName, session: sessionName })
           return
@@ -784,6 +976,14 @@ export function AiAssistant() {
     [connections, selectedPane, selectedTargetName],
   )
 
+  const resolveIntentSessionName = useCallback(
+    (params: VoiceIntentParams): string | null =>
+      stringParam(params, ["session", "session_name", "sessionName"]) ??
+      selectedPane?.session ??
+      null,
+    [selectedPane],
+  )
+
   const refreshSessionsForTool = useCallback(
     async (targetName: string) => {
       const response = await listSessions(targetName)
@@ -901,6 +1101,423 @@ export function AiAssistant() {
     [executeSessionMutationIntent, sendToolResult, setError],
   )
 
+  const resolveIntentWindowQuery = useCallback(
+    (params: VoiceIntentParams): string | null =>
+      stringParam(params, [
+        "window",
+        "window_name",
+        "windowName",
+        "window_id",
+        "windowId",
+        "window_index",
+        "windowIndex",
+        "index",
+        "position",
+        "ordinal",
+      ]),
+    [],
+  )
+
+  const resolveIntentWindowOrdinal = useCallback(
+    (params: VoiceIntentParams): number | null => {
+      const ordinalParam = stringParam(params, [
+        "window_index",
+        "windowIndex",
+        "index",
+        "position",
+        "ordinal",
+      ])
+      if (ordinalParam) {
+        return parseOrdinal(ordinalParam)
+      }
+      const windowText = stringParam(params, ["window", "window_name", "windowName"])
+      return windowText && /^第/.test(windowText.trim()) ? parseOrdinal(windowText) : null
+    },
+    [],
+  )
+
+  const resolveIntentWindowTarget = useCallback(
+    async (
+      targetName: string,
+      sessionName: string,
+      params: VoiceIntentParams,
+    ): Promise<{ window: WindowInfo; windows: WindowInfo[] }> => {
+      const response = await listWindows(targetName, sessionName)
+      const windows = response.data ?? []
+      const query = resolveIntentWindowQuery(params)
+      const ordinal = resolveIntentWindowOrdinal(params)
+      const selectedWindow = findWindowByVoiceTarget(windows, query, ordinal, false)
+      if (!selectedWindow) {
+        throw new Error("Window not found")
+      }
+      return { window: selectedWindow, windows }
+    },
+    [resolveIntentWindowOrdinal, resolveIntentWindowQuery],
+  )
+
+  const resolveIntentPaneId = useCallback(
+    (params: VoiceIntentParams): string | null =>
+      stringParam(params, ["pane", "pane_index", "paneIndex", "pane_id", "paneId"]),
+    [],
+  )
+
+  const executeWindowMutationIntent = useCallback(
+    async (
+      skill: string,
+      params: VoiceIntentParams,
+      callId?: string,
+      resultSkill: string = skill,
+    ) => {
+      const targetName = resolveIntentTargetName(params)
+      const sessionName = resolveIntentSessionName(params)
+      if (!targetName || !sessionName) {
+        const message = "Target and session are required for window operation"
+        setError({ code: "voice_tool_failed", message })
+        sendToolResult(resultSkill, callId, { error: message })
+        return
+      }
+
+      try {
+        let operation: unknown
+        let selectedWindow: WindowInfo | null = null
+        let updatedWindows: WindowInfo[] = []
+        if (skill === "create_window") {
+          const newWindowName = stringParam(params, ["window_name", "windowName", "name"])
+          operation = await createWindow(targetName, sessionName, newWindowName ?? undefined)
+        } else if (skill === "rename_window") {
+          selectedWindow = (await resolveIntentWindowTarget(targetName, sessionName, params)).window
+          const newName = stringParam(params, ["new_name", "newName", "name"])
+          if (!newName) {
+            throw new Error("New window name is required")
+          }
+          operation = await renameWindow(targetName, sessionName, selectedWindow.ID, newName)
+        } else if (skill === "delete_window") {
+          selectedWindow = (await resolveIntentWindowTarget(targetName, sessionName, params)).window
+          operation = await killWindow(targetName, sessionName, selectedWindow.ID)
+        } else {
+          return
+        }
+
+        const windows = await listWindows(targetName, sessionName)
+        updatedWindows = windows.data ?? []
+        setWindows(targetName, sessionName, updatedWindows)
+        sendToolResult(resultSkill, callId, {
+          output: {
+            targetName,
+            session: sessionName,
+            window: selectedWindow
+              ? { id: selectedWindow.ID, name: selectedWindow.Name, index: selectedWindow.Index }
+              : undefined,
+            operation: compactOperationForTool(operation),
+            count: updatedWindows.length,
+            windows: updatedWindows.map((w) => ({ id: w.ID, name: w.Name, index: w.Index })),
+          },
+        })
+      } catch (error) {
+        const message = error instanceof Error ? error.message : `Failed to execute ${skill}`
+        setError({ code: "voice_tool_failed", message })
+        sendToolResult(resultSkill, callId, { error: message })
+      }
+    },
+    [
+      resolveIntentTargetName,
+      resolveIntentSessionName,
+      resolveIntentWindowTarget,
+      sendToolResult,
+      setError,
+      setWindows,
+    ],
+  )
+
+  const executePaneMutationIntent = useCallback(
+    async (
+      skill: string,
+      params: VoiceIntentParams,
+      callId?: string,
+      resultSkill: string = skill,
+    ) => {
+      const targetName = resolveIntentTargetName(params)
+      const sessionName = resolveIntentSessionName(params)
+      const paneName = resolveIntentPaneId(params)
+      if (!targetName || !sessionName || !paneName) {
+        const message = "Target, session, window, and pane are required for pane operation"
+        setError({ code: "voice_tool_failed", message })
+        sendToolResult(resultSkill, callId, { error: message })
+        return
+      }
+
+      try {
+        const { window: resolvedWindow } = await resolveIntentWindowTarget(
+          targetName,
+          sessionName,
+          params,
+        )
+        const windowName = resolvedWindow.ID
+        let output: Record<string, unknown> = {}
+        if (skill === "split_pane") {
+          const horizontal = params.horizontal === true || params.direction === "horizontal"
+          const result = await splitPane(targetName, sessionName, windowName, paneName, horizontal)
+          output = { targetName, session: sessionName, window: windowName, pane: paneName, operation: compactOperationForTool(result) }
+        } else if (skill === "kill_pane") {
+          await killPane(targetName, sessionName, windowName, paneName)
+          output = { targetName, session: sessionName, window: windowName, pane: paneName, status: "killed" }
+        } else if (skill === "read_pane_output") {
+          const lines = typeof params.lines === "number" ? params.lines : 50
+          const maxBytes = Math.min(lines * 200, 100000)
+          const result = await capturePane(targetName, sessionName, windowName, paneName, maxBytes)
+          output = { targetName, session: sessionName, window: windowName, pane: paneName, output: result.output }
+        } else if (skill === "clear_pane") {
+          await clearPane(targetName, sessionName, windowName, paneName)
+          output = { targetName, session: sessionName, window: windowName, pane: paneName, status: "cleared" }
+        } else if (skill === "send_to_pane") {
+          const text = stringParam(params, ["text"]) ?? ""
+          const execute = params.execute === true
+          const appendEnter = params.append_enter === true
+          const control = params.control === true
+          const controlSequence = stringParam(params, ["control_sequence"])
+          const keys: string[] = []
+          if (control && controlSequence) {
+            keys.push(controlSequence)
+          } else if (text) {
+            keys.push(text)
+            if (appendEnter) {
+              keys.push("Enter")
+            }
+          }
+          if (keys.length > 0) {
+            await sendKeysToPane(targetName, sessionName, windowName, paneName, keys)
+          }
+          output = { targetName, session: sessionName, window: windowName, pane: paneName, text, executed: execute || appendEnter }
+        } else {
+          return
+        }
+
+        sendToolResult(resultSkill, callId, { output })
+      } catch (error) {
+        const message = error instanceof Error ? error.message : `Failed to execute ${skill}`
+        setError({ code: "voice_tool_failed", message })
+        sendToolResult(resultSkill, callId, { error: message })
+      }
+    },
+    [
+      resolveIntentTargetName,
+      resolveIntentSessionName,
+      resolveIntentWindowTarget,
+      resolveIntentPaneId,
+      sendToolResult,
+      setError,
+    ],
+  )
+
+  const executeProjectMutationIntent = useCallback(
+    async (
+      skill: string,
+      params: VoiceIntentParams,
+      callId?: string,
+      resultSkill: string = skill,
+    ) => {
+      try {
+        let output: Record<string, unknown> = {}
+        if (skill === "list_projects") {
+          const projects = await listProjects()
+          output = { count: projects.length, projects: projects.map((p) => ({ id: p.id, name: p.name, path: p.path })) }
+        } else if (skill === "create_project") {
+          const name = stringParam(params, ["name"]) ?? ""
+          const projectPath = stringParam(params, ["path"]) ?? ""
+          const description = stringParam(params, ["description"]) ?? undefined
+          const sessionName = stringParam(params, ["session_name", "sessionName"]) ?? undefined
+          const workdir = stringParam(params, ["workdir"]) ?? undefined
+          const result = await createProject({ name, path: projectPath, description, sessionName, workdir })
+          output = { project: result }
+        } else if (skill === "update_project") {
+          const projectId = stringParam(params, ["project_id", "projectId"])
+          if (!projectId) {
+            throw new Error("Project ID is required")
+          }
+          const result = await updateProject(projectId, {
+            name: stringParam(params, ["name"]) ?? undefined,
+            path: stringParam(params, ["path"]) ?? undefined,
+            description: stringParam(params, ["description"]) ?? undefined,
+            sessionName: stringParam(params, ["session_name", "sessionName"]) ?? undefined,
+            workdir: stringParam(params, ["workdir"]) ?? undefined,
+          })
+          output = { project: result }
+        } else if (skill === "delete_project") {
+          const projectId = stringParam(params, ["project_id", "projectId"])
+          const killSessionFlag = params.kill_session === true
+          if (!projectId) {
+            throw new Error("Project ID is required")
+          }
+          await deleteProject(projectId, killSessionFlag)
+          output = { projectId, deleted: true }
+        } else if (skill === "launch_project") {
+          const projectId = stringParam(params, ["project_id", "projectId"])
+          if (!projectId) {
+            throw new Error("Project ID is required")
+          }
+          const result = await launchProject(projectId)
+          output = { projectId, result }
+        } else if (skill === "sync_project_from_tmux") {
+          const projectId = stringParam(params, ["project_id", "projectId"])
+          if (!projectId) {
+            throw new Error("Project ID is required")
+          }
+          const result = await syncProjectFromTmux(projectId)
+          output = { projectId, result }
+        } else if (skill === "generate_project_ai_html") {
+          const projectId = stringParam(params, ["project_id", "projectId"])
+          if (!projectId) {
+            throw new Error("Project ID is required")
+          }
+          const result = await generateProjectAiHtml(projectId)
+          output = { projectId, result }
+        } else {
+          return
+        }
+
+        sendToolResult(resultSkill, callId, { output })
+      } catch (error) {
+        const message = error instanceof Error ? error.message : `Failed to execute ${skill}`
+        setError({ code: "voice_tool_failed", message })
+        sendToolResult(resultSkill, callId, { error: message })
+      }
+    },
+    [sendToolResult, setError],
+  )
+
+  const executeConfigIntent = useCallback(
+    async (
+      skill: string,
+      params: VoiceIntentParams,
+      callId?: string,
+      resultSkill: string = skill,
+    ) => {
+      try {
+        let output: Record<string, unknown> = {}
+        if (skill === "get_config") {
+          const config = await getConfig()
+          output = { config }
+        } else if (skill === "check_health") {
+          const targetName = stringParam(params, ["target_name", "targetName"])
+          if (targetName) {
+            const health = await getConnectionHealth(targetName)
+            output = { targetName, health }
+          } else {
+            const health = await fetchHealth()
+            output = { health }
+          }
+        } else if (skill === "toggle_omni") {
+          const enabled = params.enabled === true
+          const config = await getConfig()
+          await updateConfig({ ...config, omni: { ...config.omni, enabled } } as AppConfig)
+          output = { enabled }
+        } else if (skill === "set_voice") {
+          const voice = stringParam(params, ["voice"])
+          if (!voice) {
+            throw new Error("Voice is required")
+          }
+          const config = await getConfig()
+          await updateConfig({ ...config, omni: { ...config.omni, voice } } as AppConfig)
+          output = { voice }
+        } else if (skill === "toggle_continuous_listening") {
+          const enabled = params.enabled === true
+          const config = await getConfig()
+          await updateConfig({ ...config, omni: { ...config.omni, continuousListening: enabled } } as AppConfig)
+          output = { enabled }
+        } else if (skill === "toggle_vad") {
+          const enabled = params.enabled !== false
+          const threshold = typeof params.threshold === "number" ? params.threshold : undefined
+          const config = await getConfig()
+          await updateConfig({ ...config, omni: { ...config.omni, vadEnabled: enabled, ...(threshold !== undefined ? { vadThreshold: threshold } : {}) } } as AppConfig)
+          output = { enabled, threshold }
+        } else if (skill === "set_theme") {
+          const theme = stringParam(params, ["theme"])
+          if (!theme || (theme !== "light" && theme !== "dark")) {
+            throw new Error("Theme must be 'light' or 'dark'")
+          }
+          const config = await getConfig()
+          await updateConfig({ ...config, ui: { ...config.ui, theme } } as AppConfig)
+          output = { theme }
+        } else if (skill === "set_font_size") {
+          const size = typeof params.size === "number" ? params.size : undefined
+          if (!size) {
+            throw new Error("Font size is required")
+          }
+          const config = await getConfig()
+          await updateConfig({ ...config, ui: { ...config.ui, fontSize: size } } as AppConfig)
+          output = { size }
+        } else if (skill === "set_terminal_font") {
+          const fontSize = typeof params.fontSize === "number" ? params.fontSize : undefined
+          const fontWeight = stringParam(params, ["fontWeight"])
+          if (!fontSize) {
+            throw new Error("Terminal font size is required")
+          }
+          const config = await getConfig()
+          await updateConfig({ ...config, ui: { ...config.ui, terminalFontSize: fontSize, ...(fontWeight ? { terminalFontWeight: fontWeight } : {}) } } as AppConfig)
+          output = { fontSize, fontWeight }
+        } else {
+          return
+        }
+
+        sendToolResult(resultSkill, callId, { output })
+      } catch (error) {
+        const message = error instanceof Error ? error.message : `Failed to execute ${skill}`
+        setError({ code: "voice_tool_failed", message })
+        sendToolResult(resultSkill, callId, { error: message })
+      }
+    },
+    [sendToolResult, setError],
+  )
+
+  const executeAnalysisIntent = useCallback(
+    async (
+      skill: string,
+      params: VoiceIntentParams,
+      callId?: string,
+      resultSkill: string = skill,
+    ) => {
+      try {
+        let output: Record<string, unknown> = {}
+        if (skill === "analyze_session") {
+          const targetName = resolveIntentTargetName(params)
+          const sessionName = resolveIntentSessionName(params)
+          if (!targetName || !sessionName) {
+            throw new Error("Target and session are required")
+          }
+          const result = await analyzeSession(targetName, sessionName)
+          output = { targetName, session: sessionName, result }
+        } else if (skill === "list_tmux_analysis") {
+          const limit = typeof params.limit === "number" ? params.limit : 50
+          const projectId = stringParam(params, ["project_id", "projectId"])
+          const status = stringParam(params, ["status"])
+          const result = await listAiStats({ limit, projectId: projectId ?? undefined, status: status ?? undefined })
+          output = { result }
+        } else if (skill === "cleanup_tmux_analysis") {
+          const projectId = stringParam(params, ["project_id", "projectId"])
+          const result = await cleanupAiStats({ projectId: projectId ?? undefined })
+          output = { result }
+        } else if (skill === "list_ai_logs") {
+          const limit = typeof params.limit === "number" ? params.limit : 50
+          const before = stringParam(params, ["before"])
+          const result = await listAiLogs({ limit, before: before ?? undefined })
+          output = { result }
+        } else if (skill === "clear_ai_logs") {
+          await clearAiLogs()
+          output = { cleared: true }
+        } else {
+          return
+        }
+
+        sendToolResult(resultSkill, callId, { output })
+      } catch (error) {
+        const message = error instanceof Error ? error.message : `Failed to execute ${skill}`
+        setError({ code: "voice_tool_failed", message })
+        sendToolResult(resultSkill, callId, { error: message })
+      }
+    },
+    [resolveIntentTargetName, resolveIntentSessionName, sendToolResult, setError],
+  )
+
   const handleFrontendIntent = useCallback(
     (skill: string, params: VoiceIntentParams, callId?: string, confirmationRequired = false) => {
       if (skill === "new_chat") {
@@ -942,6 +1559,101 @@ export function AiAssistant() {
         return
       }
 
+      if (skill === "switch_window") {
+        emitSidebarNavigation("session")
+        void openWorkspaceTarget(params)
+        return
+      }
+
+      if (!confirmationRequired && (skill === "create_window" || skill === "rename_window" || skill === "delete_window")) {
+        emitSidebarNavigation("session")
+        void executeWindowMutationIntent(skill, params, callId)
+        return
+      }
+
+      if (
+        !confirmationRequired &&
+        (skill === "split_pane" || skill === "read_pane_output" || skill === "send_to_pane" ||
+         skill === "kill_pane" || skill === "clear_pane")
+      ) {
+        emitSidebarNavigation("session")
+        void executePaneMutationIntent(skill, params, callId)
+        return
+      }
+
+      if (!confirmationRequired && skill === "list_projects") {
+        emitSidebarNavigation("projects")
+        void executeProjectMutationIntent(skill, params, callId)
+        return
+      }
+
+      if (
+        !confirmationRequired &&
+        (skill === "create_project" || skill === "update_project" || skill === "launch_project" ||
+         skill === "sync_project_from_tmux" || skill === "generate_project_ai_html" ||
+         skill === "delete_project")
+      ) {
+        emitSidebarNavigation("projects")
+        void executeProjectMutationIntent(skill, params, callId)
+        return
+      }
+
+      if (!confirmationRequired && skill === "run_project") {
+        emitSidebarNavigation("session")
+        const targetName = resolveIntentTargetName(params)
+        const sessionName = resolveIntentSessionName(params)
+        const windowName = resolveIntentWindowQuery(params)
+        const paneName = resolveIntentPaneId(params)
+        const projectPath = stringParam(params, ["project_path", "projectPath"])
+        const startCommand = stringParam(params, ["start_command", "startCommand"])
+        if (targetName && sessionName && windowName && paneName && projectPath && startCommand) {
+          void executePaneMutationIntent("send_to_pane", {
+            target_name: targetName,
+            session_name: sessionName,
+            window_name: windowName,
+            pane_index: paneName,
+            text: `cd "${projectPath}"`,
+            append_enter: true,
+          }, callId)
+          setTimeout(() => {
+            void executePaneMutationIntent("send_to_pane", {
+              target_name: targetName,
+              session_name: sessionName,
+              window_name: windowName,
+              pane_index: paneName,
+              text: startCommand,
+              append_enter: true,
+            }, callId)
+          }, 500)
+        }
+        return
+      }
+
+      if (!confirmationRequired && (skill === "get_config" || skill === "check_health")) {
+        void executeConfigIntent(skill, params, callId)
+        return
+      }
+
+      if (!confirmationRequired && (skill === "toggle_omni" || skill === "set_voice" || skill === "toggle_continuous_listening" || skill === "toggle_vad" || skill === "set_theme" || skill === "set_font_size" || skill === "set_terminal_font")) {
+        void executeConfigIntent(skill, params, callId)
+        return
+      }
+
+      if (!confirmationRequired && (skill === "analyze_session" || skill === "list_tmux_analysis")) {
+        void executeAnalysisIntent(skill, params, callId)
+        return
+      }
+
+      if (!confirmationRequired && (skill === "cleanup_tmux_analysis" || skill === "clear_ai_logs")) {
+        void executeAnalysisIntent(skill, params, callId)
+        return
+      }
+
+      if (!confirmationRequired && skill === "list_ai_logs") {
+        void executeAnalysisIntent(skill, params, callId)
+        return
+      }
+
       if (skill !== "navigate_frontend") return
 
       const route = stringParam(params, ["route"]) ?? ""
@@ -973,7 +1685,7 @@ export function AiAssistant() {
 
       if (route === "session" || route === "window" || route === "pane") {
         emitSidebarNavigation("session")
-        if (stringParam(params, ["session", "session_name", "sessionName"])) {
+        if (resolveIntentSessionName(params)) {
           void openWorkspaceTarget(params)
         }
         return
@@ -986,6 +1698,15 @@ export function AiAssistant() {
       executeListSessionsIntent,
       executeBackendRouteIntent,
       executeSessionMutationIntent,
+      executeWindowMutationIntent,
+      executePaneMutationIntent,
+      executeProjectMutationIntent,
+      executeConfigIntent,
+      executeAnalysisIntent,
+      resolveIntentTargetName,
+      resolveIntentSessionName,
+      resolveIntentWindowQuery,
+      resolveIntentPaneId,
       openProjectTarget,
       openWorkspaceTarget,
       sendSessionContext,
@@ -995,6 +1716,71 @@ export function AiAssistant() {
       setShowNewConnectionForm,
       setShowSettingsPanel,
     ],
+  )
+
+  const sendPendingConfirmationResponse = useCallback(
+    (response: "confirm" | "cancel"): boolean => {
+      const pendingConfirmation = omniPendingConfirmationRef.current
+      if (!pendingConfirmation) {
+        return false
+      }
+
+      if (wsRef.current?.isConnected()) {
+        wsRef.current.send({
+          type: response === "confirm" ? "confirm_action" : "cancel_action",
+          confirmationId: pendingConfirmation.confirmationId,
+        })
+      }
+
+      if (response === "cancel") {
+        omniPendingConfirmationRef.current = null
+        setOmniConfirmation(null)
+        setOmniStatus("listening")
+      } else {
+        omniPendingConfirmationRef.current = null
+        setOmniConfirmation(null)
+        setOmniStatus("processing")
+        if (pendingConfirmation.params) {
+          handleFrontendIntent(
+            pendingConfirmation.skill,
+            pendingConfirmation.params,
+            pendingConfirmation.callId,
+            false,
+          )
+        }
+      }
+
+      return true
+    },
+    [handleFrontendIntent, setOmniConfirmation, setOmniStatus],
+  )
+
+  const applyTranscriptCorrection = useCallback(
+    (text: string) => {
+      const correctedText = text.trim()
+      if (!correctedText) return
+
+      pendingTranscriptCorrectionRef.current = correctedText
+      if (omniTranscriptRef.current) {
+        setOmniTranscript(correctedText)
+      }
+
+      const shouldTryReplaceHistory = Date.now() - lastFinalTranscriptAtRef.current < 10000
+      if (!shouldTryReplaceHistory) return
+
+      pendingTranscriptCorrectionRef.current = null
+      setHistory((prev) => {
+        const latestIndex = prev.length - 1
+        const next = [...prev]
+        const message = next[latestIndex]
+        if (!message || message.role !== "user" || message.kind !== "transcript") {
+          return prev
+        }
+        next[latestIndex] = { ...message, text: correctedText }
+        return next
+      })
+    },
+    [setOmniTranscript],
   )
 
   const handleServerMessage = useCallback(
@@ -1012,10 +1798,18 @@ export function AiAssistant() {
         return
       }
 
+      if (isVoiceTranscriptCorrectedEvent(event)) {
+        applyTranscriptCorrection(event.text)
+        return
+      }
+
       if (isVoiceTranscriptDoneEvent(event)) {
+        const confirmationResponse = parseVoiceConfirmation(event.text)
+        const transcriptText = pendingTranscriptCorrectionRef.current ?? event.text
+        pendingTranscriptCorrectionRef.current = null
         setOmniTranscript("")
         clearAssistantDraft()
-        setOmniStatus("processing")
+        lastFinalTranscriptAtRef.current = Date.now()
         setHistory((prev) => [
           ...prev,
           {
@@ -1023,30 +1817,40 @@ export function AiAssistant() {
             conversationId: "default",
             role: "user",
             kind: "transcript",
-            text: event.text,
+            text: transcriptText,
             createdAt: new Date().toISOString(),
           },
         ])
+        if (confirmationResponse && sendPendingConfirmationResponse(confirmationResponse)) {
+          return
+        }
+        setOmniStatus("processing")
         return
       }
 
       if (isVoiceIntentReceivedEvent(event)) {
-        handleFrontendIntent(event.skill, event.params, event.callId, event.confirmationRequired)
         if (event.confirmationRequired && event.confirmationId) {
-          setOmniConfirmation({
+          const pendingConfirmation = {
             confirmationId: event.confirmationId,
             skill: event.skill,
-          })
+            params: event.params,
+            callId: event.callId,
+          }
+          omniPendingConfirmationRef.current = pendingConfirmation
+          setOmniConfirmation(pendingConfirmation)
           setOmniStatus("confirming")
         } else {
+          handleFrontendIntent(event.skill, event.params, event.callId, event.confirmationRequired)
           setOmniStatus("processing")
         }
         return
       }
 
       if (isVoiceActionResultEvent(event)) {
+        omniPendingConfirmationRef.current = null
         setOmniConfirmation(null)
         if (event.success) {
+          lastSuccessfulConfirmationAtRef.current = Date.now()
           setOmniStatus("listening")
           setHistory((prev) => [
             ...prev,
@@ -1116,6 +1920,13 @@ export function AiAssistant() {
       }
 
       if (isVoiceErrorEvent(event)) {
+        const isRecentSuccessfulConfirmation = Date.now() - lastSuccessfulConfirmationAtRef.current < 3000
+        const isUnspecifiedError =
+          (event.code === "dashscope_error" || event.code === "unknown") &&
+          (event.message === "DashScope realtime error" || event.message === "Unknown error")
+        if (isRecentSuccessfulConfirmation && isUnspecifiedError) {
+          return
+        }
         setOmniError(event.message)
         setOmniStatus("error")
       }
@@ -1129,6 +1940,8 @@ export function AiAssistant() {
       setOmniError,
       setOmniStatus,
       handleFrontendIntent,
+      sendPendingConfirmationResponse,
+      applyTranscriptCorrection,
     ],
   )
 
@@ -1142,6 +1955,8 @@ export function AiAssistant() {
     omniStatusRef.current = "connecting"
     setOmniStatus("connecting")
     setOmniTranscript("")
+    pendingTranscriptCorrectionRef.current = null
+    lastFinalTranscriptAtRef.current = 0
     clearAssistantDraft()
     setOmniError(null)
     suppressAssistantOutputRef.current = false
@@ -1325,24 +2140,12 @@ export function AiAssistant() {
   ])
 
   const handleConfirm = useCallback(() => {
-    if (omniPendingConfirmation && wsRef.current?.isConnected()) {
-      wsRef.current.send({
-        type: "confirm_action",
-        confirmationId: omniPendingConfirmation.confirmationId,
-      })
-    }
-  }, [omniPendingConfirmation])
+    sendPendingConfirmationResponse("confirm")
+  }, [sendPendingConfirmationResponse])
 
   const handleCancel = useCallback(() => {
-    if (omniPendingConfirmation && wsRef.current?.isConnected()) {
-      wsRef.current.send({
-        type: "cancel_action",
-        confirmationId: omniPendingConfirmation.confirmationId,
-      })
-    }
-    setOmniConfirmation(null)
-    setOmniStatus("listening")
-  }, [omniPendingConfirmation, setOmniConfirmation, setOmniStatus])
+    sendPendingConfirmationResponse("cancel")
+  }, [sendPendingConfirmationResponse])
 
   const handleReconnect = useCallback(() => {
     stopListening()
@@ -1384,6 +2187,10 @@ export function AiAssistant() {
       clearAssistantDraft()
       setOmniError(null)
       suppressAssistantOutputRef.current = false
+      const confirmationResponse = parseVoiceConfirmation(text)
+      if (confirmationResponse && sendPendingConfirmationResponse(confirmationResponse)) {
+        return
+      }
       omniStatusRef.current = "processing"
       setOmniStatus("processing")
       if (existingWs) {
@@ -1396,6 +2203,7 @@ export function AiAssistant() {
       connectVoice,
       inputText,
       sendSessionContext,
+      sendPendingConfirmationResponse,
       setOmniError,
       setOmniStatus,
       setOmniTranscript,

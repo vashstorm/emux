@@ -46,7 +46,6 @@ export class OmniWebSocket {
         this.options.onOpen?.()
       } else if (event.type === "error") {
         this.options.onMessage(event)
-        this.options.onError?.({ code: event.code, message: event.message })
       } else {
         this.options.onMessage(event)
       }

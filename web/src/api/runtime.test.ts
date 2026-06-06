@@ -65,11 +65,15 @@ test("detects window.emux as Electron runtime", () => {
         list: async () => ({ ok: true, data: { data: [] } }),
         create: async () => ({ ok: true, data: {} }),
         delete: async () => ({ ok: true, data: undefined }),
+        rename: async () => ({ ok: true, data: undefined }),
       },
       panes: {
         list: async () => ({ ok: true, data: { data: [] } }),
         split: async () => ({ ok: true, data: {} }),
         delete: async () => ({ ok: true, data: undefined }),
+        sendKeys: async () => ({ ok: true, data: undefined }),
+        capture: async () => ({ ok: true, data: { output: "" } }),
+        clear: async () => ({ ok: true, data: undefined }),
       },
       projects: {
         list: async () => ({ ok: true, data: { data: [] } }),
@@ -158,11 +162,15 @@ test("detects window.emux as Electron runtime", () => {
         list: async () => ({ ok: true, data: { data: [] } }),
         create: async () => ({ ok: true, data: {} }),
         delete: async () => ({ ok: true, data: undefined }),
+        rename: async () => ({ ok: true, data: undefined }),
       },
       panes: {
         list: async () => ({ ok: true, data: { data: [] } }),
         split: async () => ({ ok: true, data: {} }),
         delete: async () => ({ ok: true, data: undefined }),
+        sendKeys: async () => ({ ok: true, data: undefined }),
+        capture: async () => ({ ok: true, data: { output: "" } }),
+        clear: async () => ({ ok: true, data: undefined }),
       },
       projects: {
         list: async () => ({ ok: true, data: { data: [] } }),

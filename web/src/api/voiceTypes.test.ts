@@ -14,6 +14,7 @@ import {
   isVoiceAudioDeltaEvent,
   isVoiceTranscriptDeltaEvent,
   isVoiceTranscriptDoneEvent,
+  isVoiceTranscriptCorrectedEvent,
   isVoiceIntentReceivedEvent,
   isVoiceActionResultEvent,
   isVoiceAssistantMessageEvent,
@@ -150,6 +151,14 @@ describe("voiceTypes", () => {
       expect(isOmniServerEvent(event)).toBe(true)
       if (isOmniServerEvent(event)) {
         expect(isVoiceTranscriptDoneEvent(event)).toBe(true)
+      }
+    })
+
+    it("recognizes transcript_corrected event", () => {
+      const event = { type: "transcript_corrected", text: "list sessions", source: "intent" }
+      expect(isOmniServerEvent(event)).toBe(true)
+      if (isOmniServerEvent(event)) {
+        expect(isVoiceTranscriptCorrectedEvent(event)).toBe(true)
       }
     })
 

@@ -6,6 +6,9 @@ import type {
   PanesListPayload,
   PanesSplitPayload,
   PanesDeletePayload,
+  PanesSendKeysPayload,
+  PanesCapturePayload,
+  PanesClearPayload,
 } from '../../../shared/ipc.js'
 import type { PaneInfo, OperationResponse } from '../../../shared/types.js'
 import { ipcResultOk, ipcResultErr, type IpcResult } from '../../../shared/ipc.js'
@@ -67,6 +70,72 @@ export function createPanesHandlers(appState: AppState) {
     }
   }
 
+  const panesSendKeys = async (payload: PanesSendKeysPayload): Promise<IpcResult<void>> => {
+    try {
+      if (!tmuxAdapter) {
+        return ipcResultErr({ code: 'tmux_not_found', message: 'Tmux adapter not initialized' })
+      }
+      const connectionType = getConnectionType(payload.targetName)
+      if (connectionType !== 'local') {
+        return ipcResultErr({ code: 'bad_request', message: 'Only local connections are supported in V1' })
+      }
+      const target = `${payload.session}:${payload.window}.${payload.pane}`
+      await tmuxAdapter.sendKeys(target, payload.keys)
+      log.info('Pane send keys:', target)
+      return ipcResultOk(undefined)
+    } catch (err) {
+      log.error('Panes send keys error:', err)
+      if (err instanceof TmuxError) {
+        return mapTmuxError(err)
+      }
+      return ipcResultErr({ code: 'internal_error', message: String(err) })
+    }
+  }
+
+  const panesCapture = async (payload: PanesCapturePayload): Promise<IpcResult<{ output: string }>> => {
+    try {
+      if (!tmuxAdapter) {
+        return ipcResultErr({ code: 'tmux_not_found', message: 'Tmux adapter not initialized' })
+      }
+      const connectionType = getConnectionType(payload.targetName)
+      if (connectionType !== 'local') {
+        return ipcResultErr({ code: 'bad_request', message: 'Only local connections are supported in V1' })
+      }
+      const target = `${payload.session}:${payload.window}.${payload.pane}`
+      const output = await tmuxAdapter.capturePane(target, payload.maxBytes)
+      log.info('Pane captured:', target)
+      return ipcResultOk({ output })
+    } catch (err) {
+      log.error('Panes capture error:', err)
+      if (err instanceof TmuxError) {
+        return mapTmuxError(err)
+      }
+      return ipcResultErr({ code: 'internal_error', message: String(err) })
+    }
+  }
+
+  const panesClear = async (payload: PanesClearPayload): Promise<IpcResult<void>> => {
+    try {
+      if (!tmuxAdapter) {
+        return ipcResultErr({ code: 'tmux_not_found', message: 'Tmux adapter not initialized' })
+      }
+      const connectionType = getConnectionType(payload.targetName)
+      if (connectionType !== 'local') {
+        return ipcResultErr({ code: 'bad_request', message: 'Only local connections are supported in V1' })
+      }
+      const target = `${payload.session}:${payload.window}.${payload.pane}`
+      await tmuxAdapter.clearHistory(target)
+      log.info('Pane cleared:', target)
+      return ipcResultOk(undefined)
+    } catch (err) {
+      log.error('Panes clear error:', err)
+      if (err instanceof TmuxError) {
+        return mapTmuxError(err)
+      }
+      return ipcResultErr({ code: 'internal_error', message: String(err) })
+    }
+  }
+
   const panesDelete = async (payload: PanesDeletePayload): Promise<IpcResult<void>> => {
     try {
       if (!tmuxAdapter) {
@@ -103,6 +172,9 @@ export function createPanesHandlers(appState: AppState) {
 
   return {
     'panes:list': panesList,
+    'panes:sendKeys': panesSendKeys,
+    'panes:capture': panesCapture,
+    'panes:clear': panesClear,
     'panes:split': panesSplit,
     'panes:delete': panesDelete,
   }

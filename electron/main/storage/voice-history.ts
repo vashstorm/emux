@@ -42,6 +42,22 @@ export class OmniHistoryRepository {
     );
   }
 
+  updateLatestTranscript(conversationId: string, text: string): number {
+    const stmt = this.conn.db.prepare(`
+      UPDATE voice_conversation_messages
+      SET text = ?
+      WHERE id = (
+        SELECT id
+        FROM voice_conversation_messages
+        WHERE conversation_id = ? AND role = 'user' AND kind = 'transcript'
+        ORDER BY created_at DESC
+        LIMIT 1
+      )
+    `);
+    const result = stmt.run(text, conversationId);
+    return result.changes;
+  }
+
   list(conversationId: string, limit?: number, before?: string | null): OmniConversationMessage[] {
     const clampedLimit = Math.min(Math.max(limit ?? 50, 1), 200);
     let rows: OmniConversationMessage[];

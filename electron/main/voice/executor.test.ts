@@ -72,6 +72,7 @@ vi.mock("./history.js", () => ({
     setRepository: vi.fn(),
     getHistory: vi.fn().mockReturnValue({ data: [], nextCursor: null }),
     addMessage: vi.fn(),
+    correctLatestTranscript: vi.fn(),
     clearHistory: vi.fn(),
   },
 }));
@@ -361,6 +362,11 @@ describe("executor.ts", () => {
         confirmationRequired: true,
         confirmationId: "random16hex",
       });
+      expect(output).toHaveBeenCalledWith({
+        type: "transcript_corrected",
+        text: "delete session (target name: local, session: old)",
+        source: "intent",
+      });
     });
 
     it("should include function call ids in intents and dedupe repeated events", async () => {
@@ -391,13 +397,18 @@ describe("executor.ts", () => {
         },
       });
 
-      expect(output).toHaveBeenCalledTimes(1);
+      expect(output).toHaveBeenCalledTimes(2);
       expect(output).toHaveBeenCalledWith({
         type: "intent_received",
         skill: "list_sessions",
         params: { target_name: "local" },
         confirmationRequired: false,
         callId: "call-1",
+      });
+      expect(output).toHaveBeenCalledWith({
+        type: "transcript_corrected",
+        text: "list sessions (target name: local)",
+        source: "intent",
       });
     });
 

@@ -189,6 +189,13 @@ export interface VoiceTranscriptDoneEvent extends OmniServerEventBase {
   text: string
 }
 
+/** Corrected transcript inferred from the model's structured understanding */
+export interface VoiceTranscriptCorrectedEvent extends OmniServerEventBase {
+  type: "transcript_corrected"
+  text: string
+  source: "intent"
+}
+
 /** Intent parsed from transcript with action parameters */
 export interface VoiceIntentReceivedEvent extends OmniServerEventBase {
   type: "intent_received"
@@ -253,6 +260,7 @@ export type OmniServerEvent =
   | VoiceAudioDeltaEvent
   | VoiceTranscriptDeltaEvent
   | VoiceTranscriptDoneEvent
+  | VoiceTranscriptCorrectedEvent
   | VoiceIntentReceivedEvent
   | VoiceActionResultEvent
   | VoiceAssistantMessageEvent
@@ -284,6 +292,7 @@ const SERVER_EVENT_TYPES = [
   "audio_delta",
   "transcript_delta",
   "transcript_done",
+  "transcript_corrected",
   "intent_received",
   "action_result",
   "assistant_message",
@@ -421,6 +430,15 @@ export function isVoiceTranscriptDoneEvent(
   event: OmniServerEvent,
 ): event is VoiceTranscriptDoneEvent {
   return event.type === "transcript_done"
+}
+
+/**
+ * Type guard for VoiceTranscriptCorrectedEvent.
+ */
+export function isVoiceTranscriptCorrectedEvent(
+  event: OmniServerEvent,
+): event is VoiceTranscriptCorrectedEvent {
+  return event.type === "transcript_corrected"
 }
 
 /**

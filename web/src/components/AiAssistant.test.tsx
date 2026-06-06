@@ -36,6 +36,28 @@ vi.mock("../api/client.js", () => ({
   listSessions: vi.fn(),
   listWindows: vi.fn(),
   renameSession: vi.fn(),
+  createWindow: vi.fn(),
+  killWindow: vi.fn(),
+  renameWindow: vi.fn(),
+  splitPane: vi.fn(),
+  killPane: vi.fn(),
+  sendKeysToPane: vi.fn(),
+  capturePane: vi.fn(),
+  clearPane: vi.fn(),
+  createProject: vi.fn(),
+  updateProject: vi.fn(),
+  deleteProject: vi.fn(),
+  launchProject: vi.fn(),
+  syncProjectFromTmux: vi.fn(),
+  generateProjectAiHtml: vi.fn(),
+  analyzeSession: vi.fn(),
+  listAiStats: vi.fn(),
+  cleanupAiStats: vi.fn(),
+  listAiLogs: vi.fn(),
+  clearAiLogs: vi.fn(),
+  fetchHealth: vi.fn(),
+  getConnectionHealth: vi.fn(),
+  updateConfig: vi.fn(),
 }))
 
 vi.mock("../api/voiceClient.js", () => ({
@@ -115,6 +137,48 @@ beforeEach(() => {
     mode: "local",
     status: "ok",
   })
+  vi.mocked(client.createWindow).mockResolvedValue({
+    targetName: "local",
+    operation: "create_window",
+    mode: "local",
+    status: "ok",
+  })
+  vi.mocked(client.killWindow).mockResolvedValue({
+    targetName: "local",
+    operation: "delete_window",
+    mode: "local",
+    status: "ok",
+  })
+  vi.mocked(client.renameWindow).mockResolvedValue(undefined)
+  vi.mocked(client.splitPane).mockResolvedValue({
+    targetName: "local",
+    operation: "split_pane",
+    mode: "local",
+    status: "ok",
+  })
+  vi.mocked(client.killPane).mockResolvedValue({
+    targetName: "local",
+    operation: "kill_pane",
+    mode: "local",
+    status: "ok",
+  })
+  vi.mocked(client.sendKeysToPane).mockResolvedValue(undefined)
+  vi.mocked(client.capturePane).mockResolvedValue({ output: "" })
+  vi.mocked(client.clearPane).mockResolvedValue(undefined)
+  vi.mocked(client.createProject).mockResolvedValue({ id: "proj-new" } as never)
+  vi.mocked(client.updateProject).mockResolvedValue({ id: "proj-1" } as never)
+  vi.mocked(client.deleteProject).mockResolvedValue(undefined)
+  vi.mocked(client.launchProject).mockResolvedValue({ status: "ok" } as never)
+  vi.mocked(client.syncProjectFromTmux).mockResolvedValue({ status: "ok" } as never)
+  vi.mocked(client.generateProjectAiHtml).mockResolvedValue({ status: "ok" } as never)
+  vi.mocked(client.analyzeSession).mockResolvedValue({ status: "ok" } as never)
+  vi.mocked(client.listAiStats).mockResolvedValue({ data: [] } as never)
+  vi.mocked(client.cleanupAiStats).mockResolvedValue({ deleted: 0 } as never)
+  vi.mocked(client.listAiLogs).mockResolvedValue({ data: [] } as never)
+  vi.mocked(client.clearAiLogs).mockResolvedValue(undefined)
+  vi.mocked(client.fetchHealth).mockResolvedValue({ ok: true } as never)
+  vi.mocked(client.getConnectionHealth).mockResolvedValue({ ok: true } as never)
+  vi.mocked(client.updateConfig).mockImplementation(async (data) => data)
   vi.mocked(client.getConfig).mockResolvedValue({
     schemaVersion: 1,
     path: ".",
@@ -405,6 +469,41 @@ describe("AiAssistant", () => {
     })
   })
 
+  test("replaces finalized transcript when the model sends a correction", async () => {
+    renderWithStateSetup((ctx) => {
+      ctx.setOmniStatus("idle")
+    })
+
+    fireEvent.change(screen.getByRole("textbox", { name: "Message AI Assistant" }), {
+      target: { value: "connect" },
+    })
+    fireEvent.click(screen.getByRole("button", { name: "Send message" }))
+
+    act(() => {
+      voiceClientMocks.onMessage?.({
+        type: "transcript_done",
+        text: "delete season old",
+      })
+    })
+
+    expect(screen.getByText("delete season old")).toBeInTheDocument()
+
+    act(() => {
+      voiceClientMocks.onMessage?.({
+        type: "transcript_corrected",
+        text: "delete session (target name: local, session: old)",
+        source: "intent",
+      })
+    })
+
+    await waitFor(() => {
+      expect(screen.queryByText("delete season old")).not.toBeInTheDocument()
+      expect(
+        screen.getByText("delete session (target name: local, session: old)"),
+      ).toBeInTheDocument()
+    })
+  })
+
   test("shows error message when omniError is set", () => {
     renderWithStateSetup((ctx) => {
       ctx.setOmniStatus("error")
@@ -424,6 +523,180 @@ describe("AiAssistant", () => {
     expect(screen.getByText("send_to_pane")).toBeInTheDocument()
     expect(screen.getByText("Confirm")).toBeInTheDocument()
     expect(screen.getByText("Cancel")).toBeInTheDocument()
+  })
+
+  test("confirms and executes a pending action from final voice transcript", async () => {
+    renderWithStateSetup((ctx) => {
+      ctx.setOmniStatus("idle")
+    })
+
+    fireEvent.change(screen.getByRole("textbox", { name: "Message AI Assistant" }), {
+      target: { value: "delete session dev" },
+    })
+    fireEvent.click(screen.getByRole("button", { name: "Send message" }))
+    voiceClientMocks.send.mockClear()
+
+    act(() => {
+      voiceClientMocks.onMessage?.({
+        type: "intent_received",
+        skill: "delete_session",
+        params: { target_name: "local", session: "dev" },
+        confirmationRequired: true,
+        confirmationId: "confirm-1",
+      })
+    })
+    expect(document.querySelector("[data-ai-assistant-state]")).toHaveAttribute(
+      "data-ai-assistant-state",
+      "confirming",
+    )
+
+    act(() => {
+      voiceClientMocks.onMessage?.({
+        type: "transcript_done",
+        text: "确认",
+      })
+    })
+
+    expect(voiceClientMocks.send).toHaveBeenCalledWith({
+      type: "confirm_action",
+      confirmationId: "confirm-1",
+    })
+    await waitFor(() => {
+      expect(client.killSession).toHaveBeenCalledWith("local", "dev")
+      expect(screen.queryByText(/Confirm action:/)).not.toBeInTheDocument()
+    })
+  })
+
+  test("confirms and executes a pending action from typed text", async () => {
+    renderWithStateSetup((ctx) => {
+      ctx.setConnections([{ name: "local", type: "local" }])
+      ctx.setSelectedTargetName("local")
+      ctx.setOmniStatus("idle")
+    })
+
+    fireEvent.change(screen.getByRole("textbox", { name: "Message AI Assistant" }), {
+      target: { value: "delete session ptp" },
+    })
+    fireEvent.click(screen.getByRole("button", { name: "Send message" }))
+    voiceClientMocks.send.mockClear()
+
+    act(() => {
+      voiceClientMocks.onMessage?.({
+        type: "intent_received",
+        skill: "delete_session",
+        params: { target_name: "local", session_name: "ptp" },
+        confirmationRequired: true,
+        confirmationId: "confirm-typed",
+        callId: "call-typed",
+      })
+    })
+
+    expect(screen.getByText(/Confirm action:/)).toBeInTheDocument()
+    expect(client.killSession).not.toHaveBeenCalledWith("local", "ptp")
+
+    fireEvent.change(screen.getByRole("textbox", { name: "Message AI Assistant" }), {
+      target: { value: "确认删除。" },
+    })
+    fireEvent.click(screen.getByRole("button", { name: "Send message" }))
+
+    expect(voiceClientMocks.send).toHaveBeenCalledWith({
+      type: "confirm_action",
+      confirmationId: "confirm-typed",
+    })
+    expect(voiceClientMocks.send).not.toHaveBeenCalledWith({
+      type: "text_message",
+      text: "确认删除。",
+    })
+    await waitFor(() => {
+      expect(client.killSession).toHaveBeenCalledWith("local", "ptp")
+      expect(screen.queryByText(/Confirm action:/)).not.toBeInTheDocument()
+    })
+  })
+
+  test("keeps a successful confirmation from being overwritten by a generic realtime error", async () => {
+    renderWithStateSetup((ctx) => {
+      ctx.setConnections([{ name: "local", type: "local" }])
+      ctx.setSelectedTargetName("local")
+      ctx.setOmniStatus("idle")
+    })
+
+    fireEvent.change(screen.getByRole("textbox", { name: "Message AI Assistant" }), {
+      target: { value: "delete session ptp" },
+    })
+    fireEvent.click(screen.getByRole("button", { name: "Send message" }))
+
+    act(() => {
+      voiceClientMocks.onMessage?.({
+        type: "intent_received",
+        skill: "delete_session",
+        params: { target_name: "local", session_name: "ptp" },
+        confirmationRequired: true,
+        confirmationId: "confirm-typed",
+      })
+    })
+
+    fireEvent.change(screen.getByRole("textbox", { name: "Message AI Assistant" }), {
+      target: { value: "确认删除。" },
+    })
+    fireEvent.click(screen.getByRole("button", { name: "Send message" }))
+
+    await waitFor(() => {
+      expect(client.killSession).toHaveBeenCalledWith("local", "ptp")
+    })
+
+    act(() => {
+      voiceClientMocks.onMessage?.({
+        type: "action_result",
+        skill: "delete_session",
+        success: true,
+      })
+      voiceClientMocks.onMessage?.({
+        type: "error",
+        code: "dashscope_error",
+        message: "Unknown error",
+      })
+    })
+
+    expect(screen.queryByText("Unknown error")).not.toBeInTheDocument()
+  })
+
+  test("cancels a pending action from final voice transcript", () => {
+    renderWithStateSetup((ctx) => {
+      ctx.setOmniStatus("idle")
+    })
+
+    fireEvent.change(screen.getByRole("textbox", { name: "Message AI Assistant" }), {
+      target: { value: "delete session dev" },
+    })
+    fireEvent.click(screen.getByRole("button", { name: "Send message" }))
+    voiceClientMocks.send.mockClear()
+
+    act(() => {
+      voiceClientMocks.onMessage?.({
+        type: "intent_received",
+        skill: "delete_session",
+        params: { target_name: "local", session: "dev" },
+        confirmationRequired: true,
+        confirmationId: "confirm-2",
+      })
+    })
+
+    act(() => {
+      voiceClientMocks.onMessage?.({
+        type: "transcript_done",
+        text: "取消吧",
+      })
+    })
+
+    expect(voiceClientMocks.send).toHaveBeenCalledWith({
+      type: "cancel_action",
+      confirmationId: "confirm-2",
+    })
+    expect(screen.queryByText(/Confirm action:/)).not.toBeInTheDocument()
+    expect(document.querySelector("[data-ai-assistant-state]")).toHaveAttribute(
+      "data-ai-assistant-state",
+      "listening",
+    )
   })
 
   test("shows disabled indicator when voice is disabled", () => {
@@ -829,6 +1102,157 @@ describe("AiAssistant", () => {
     })
     expect(client.listWindows).toHaveBeenCalledWith("local", "dev")
     expect(client.listPanes).toHaveBeenCalledWith("local", "dev", "@1")
+  })
+
+  test("switches to a window by 1-based voice ordinal", async () => {
+    vi.mocked(client.listWindows).mockResolvedValueOnce({
+      targetName: "local",
+      session: "dev",
+      mode: "local",
+      data: [
+        {
+          ID: "@1",
+          Name: "editor",
+          Index: 0,
+          Active: true,
+          PaneCount: 1,
+          ActivePaneID: "%1",
+          ActivePaneTitle: "bash",
+        },
+        {
+          ID: "@2",
+          Name: "server",
+          Index: 1,
+          Active: false,
+          PaneCount: 1,
+          ActivePaneID: "%2",
+          ActivePaneTitle: "node",
+        },
+      ],
+    })
+    vi.mocked(client.listPanes).mockResolvedValueOnce({
+      targetName: "local",
+      session: "dev",
+      window: "@2",
+      mode: "local",
+      data: [
+        {
+          ID: "%2",
+          Title: "node",
+          Index: 0,
+          Active: true,
+          Width: 80,
+          Height: 24,
+          Left: 0,
+          Top: 0,
+        },
+      ],
+    })
+
+    renderWithStateSetupAndProbe((ctx) => {
+      ctx.setConnections([{ name: "local", type: "local" }])
+      ctx.setSelectedTargetName("local")
+      ctx.setSelectedPane({ connectionName: "local", session: "dev", window: "@1", pane: "%1" })
+      ctx.setOmniStatus("idle")
+    })
+
+    fireEvent.change(screen.getByRole("textbox", { name: "Message AI Assistant" }), {
+      target: { value: "切换到第二个 window" },
+    })
+    fireEvent.click(screen.getByRole("button", { name: "Send message" }))
+
+    act(() => {
+      voiceClientMocks.onMessage?.({
+        type: "intent_received",
+        skill: "switch_window",
+        params: { window_index: 2 },
+        confirmationRequired: false,
+      })
+    })
+
+    await waitFor(() => {
+      expect(screen.getByTestId("selected-pane")).toHaveTextContent("local/dev/@2/%2")
+    })
+    expect(client.listPanes).toHaveBeenCalledWith("local", "dev", "@2")
+  })
+
+  test("deletes a numeric window voice target by resolving it to stable tmux window id", async () => {
+    vi.mocked(client.listWindows)
+      .mockResolvedValueOnce({
+        targetName: "local",
+        session: "dev",
+        mode: "local",
+        data: [
+          {
+            ID: "@1",
+            Name: "editor",
+            Index: 0,
+            Active: true,
+            PaneCount: 1,
+            ActivePaneID: "%1",
+            ActivePaneTitle: "bash",
+          },
+          {
+            ID: "@2",
+            Name: "server",
+            Index: 1,
+            Active: false,
+            PaneCount: 1,
+            ActivePaneID: "%2",
+            ActivePaneTitle: "node",
+          },
+        ],
+      })
+      .mockResolvedValueOnce({
+        targetName: "local",
+        session: "dev",
+        mode: "local",
+        data: [
+          {
+            ID: "@1",
+            Name: "editor",
+            Index: 0,
+            Active: true,
+            PaneCount: 1,
+            ActivePaneID: "%1",
+            ActivePaneTitle: "bash",
+          },
+        ],
+      })
+
+    renderWithStateSetupAndProbe((ctx) => {
+      ctx.setConnections([{ name: "local", type: "local" }])
+      ctx.setSelectedTargetName("local")
+      ctx.setSelectedPane({ connectionName: "local", session: "dev", window: "@1", pane: "%1" })
+      ctx.setOmniStatus("idle")
+    })
+
+    fireEvent.change(screen.getByRole("textbox", { name: "Message AI Assistant" }), {
+      target: { value: "删除第二个 window" },
+    })
+    fireEvent.click(screen.getByRole("button", { name: "Send message" }))
+    voiceClientMocks.send.mockClear()
+
+    act(() => {
+      voiceClientMocks.onMessage?.({
+        type: "intent_received",
+        skill: "delete_window",
+        params: { window_name: "2" },
+        confirmationRequired: false,
+        callId: "call-delete-window",
+      })
+    })
+
+    await waitFor(() => {
+      expect(client.killWindow).toHaveBeenCalledWith("local", "dev", "@2")
+    })
+    expect(voiceClientMocks.send).toHaveBeenCalledWith(
+      expect.objectContaining({
+        type: "tool_result",
+        skill: "delete_window",
+        callId: "call-delete-window",
+      }),
+    )
   })
 
   test("opens a specific project from navigate_frontend intent", async () => {

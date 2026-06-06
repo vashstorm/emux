@@ -98,6 +98,13 @@ const emuxApi = {
       windowId: string
     ): Promise<IpcResult<void>> =>
       invoke('windows:delete', { targetName, session, window: windowId }),
+    rename: (
+      targetName: string,
+      session: string,
+      windowId: string,
+      newName: string
+    ): Promise<IpcResult<void>> =>
+      invoke('windows:rename', { targetName, session, window: windowId, newName }),
   },
 
   panes: {
@@ -107,6 +114,29 @@ const emuxApi = {
       windowId: string
     ): Promise<IpcResult<PanesListResponse>> =>
       invoke('panes:list', { targetName, session, window: windowId }),
+    sendKeys: (
+      targetName: string,
+      session: string,
+      windowId: string,
+      paneId: string,
+      keys: string[]
+    ): Promise<IpcResult<void>> =>
+      invoke('panes:sendKeys', { targetName, session, window: windowId, pane: paneId, keys }),
+    capture: (
+      targetName: string,
+      session: string,
+      windowId: string,
+      paneId: string,
+      maxBytes?: number
+    ): Promise<IpcResult<{ output: string }>> =>
+      invoke('panes:capture', { targetName, session, window: windowId, pane: paneId, maxBytes }),
+    clear: (
+      targetName: string,
+      session: string,
+      windowId: string,
+      paneId: string
+    ): Promise<IpcResult<void>> =>
+      invoke('panes:clear', { targetName, session, window: windowId, pane: paneId }),
     split: (
       targetName: string,
       session: string,

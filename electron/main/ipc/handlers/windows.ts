@@ -6,6 +6,7 @@ import type {
   WindowsListPayload,
   WindowsCreatePayload,
   WindowsDeletePayload,
+  WindowsRenamePayload,
 } from '../../../shared/ipc.js'
 import type { WindowInfo, OperationResponse } from '../../../shared/types.js'
 import { ipcResultOk, ipcResultErr, type IpcResult } from '../../../shared/ipc.js'
@@ -83,6 +84,28 @@ export function createWindowsHandlers(appState: AppState) {
       return ipcResultOk(undefined)
     } catch (err) {
       log.error('Windows delete error:', err)
+      if (err instanceof TmuxError) {
+        return mapTmuxError(err)
+      }
+      return ipcResultErr({ code: 'internal_error', message: String(err) })
+    }
+  }
+
+  const windowsRename = async (payload: WindowsRenamePayload): Promise<IpcResult<void>> => {
+    try {
+      if (!tmuxAdapter) {
+        return ipcResultErr({ code: 'tmux_not_found', message: 'Tmux adapter not initialized' })
+      }
+      const connectionType = getConnectionType(payload.targetName)
+      if (connectionType !== 'local') {
+        return ipcResultErr({ code: 'bad_request', message: 'Only local connections are supported in V1' })
+      }
+      const target = `${payload.session}:${payload.window}`
+      await tmuxAdapter.renameWindow(target, payload.newName)
+      log.info('Window renamed:', payload.window, 'to', payload.newName, 'in session:', payload.session)
+      return ipcResultOk(undefined)
+    } catch (err) {
+      log.error('Windows rename error:', err)
       if (err instanceof TmuxError) {
         return mapTmuxError(err)
       }
@@ -197,5 +220,6 @@ export function createWindowsHandlers(appState: AppState) {
     'windows:list': windowsList,
     'windows:create': windowsCreate,
     'windows:delete': windowsDelete,
+    'windows:rename': windowsRename,
   }
 }

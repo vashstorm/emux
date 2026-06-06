@@ -52,8 +52,13 @@ export type IpcChannel =
   | "windows:list"
   | "windows:create"
   | "windows:delete"
+  | "windows:rename"
   | "panes:list"
   | "panes:split"
+  | "panes:delete"
+  | "panes:sendKeys"
+  | "panes:capture"
+  | "panes:clear"
   | "panes:delete"
   | "projects:list"
   | "projects:create"
@@ -150,7 +155,7 @@ export type SessionsAnalyzePayload = { targetName: string; session: string };
 export type WindowsListPayload = { targetName: string; session: string };
 export type WindowsCreatePayload = { targetName: string; session: string; name?: string };
 export type WindowsDeletePayload = { targetName: string; session: string; window: string };
-
+export type WindowsRenamePayload = { targetName: string; session: string; window: string; newName: string };
 export type PanesListPayload = { targetName: string; session: string; window: string };
 export type PanesSplitPayload = {
   targetName: string;
@@ -161,7 +166,21 @@ export type PanesSplitPayload = {
   size?: number;
 };
 export type PanesDeletePayload = { targetName: string; session: string; window: string; pane: string };
-
+export type PanesSendKeysPayload = {
+  targetName: string;
+  session: string;
+  window: string;
+  pane: string;
+  keys: string[];
+};
+export type PanesCapturePayload = {
+  targetName: string;
+  session: string;
+  window: string;
+  pane: string;
+  maxBytes?: number;
+};
+export type PanesClearPayload = { targetName: string; session: string; window: string; pane: string };
 export type ProjectsListPayload = void;
 export type ProjectsCreatePayload = { name: string; path: string; description?: string };
 export type ProjectsGetPayload = { id: string };
@@ -248,12 +267,14 @@ export interface IpcHandlers {
   "windows:list": { payload: WindowsListPayload; result: WindowsListResponse };
   "windows:create": { payload: WindowsCreatePayload; result: OperationResponse };
   "windows:delete": { payload: WindowsDeletePayload; result: void };
-
+  "windows:rename": { payload: WindowsRenamePayload; result: void };
   // Panes
   "panes:list": { payload: PanesListPayload; result: PanesListResponse };
   "panes:split": { payload: PanesSplitPayload; result: OperationResponse };
   "panes:delete": { payload: PanesDeletePayload; result: void };
-
+  "panes:sendKeys": { payload: PanesSendKeysPayload; result: void };
+  "panes:capture": { payload: PanesCapturePayload; result: { output: string } };
+  "panes:clear": { payload: PanesClearPayload; result: void };
   // Projects
   "projects:list": { payload: ProjectsListPayload; result: ProjectsListResponse };
   "projects:create": { payload: ProjectsCreatePayload; result: Project };

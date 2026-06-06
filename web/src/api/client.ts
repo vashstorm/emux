@@ -934,7 +934,7 @@ export async function renameSession(
 export async function createWindow(
   targetName: string,
   session: string,
-  name: string,
+  name?: string,
 ): Promise<OperationResponse> {
   const result = (await window.emux?.windows.create(targetName, session, name)) as IpcResult<OperationResponse> | undefined
   if (!result) {
@@ -979,6 +979,60 @@ export async function killPane(
   const result = (await window.emux?.panes.delete(targetName, session, windowId, pane)) as IpcResult<OperationResponse> | undefined
   if (!result) {
     throw new ApiError("not_implemented", "Panes not available")
+  }
+  return ipcInvoke(result)
+}
+
+export async function sendKeysToPane(
+  targetName: string,
+  session: string,
+  windowId: string,
+  pane: string,
+  keys: string[],
+): Promise<void> {
+  const result = (await window.emux?.panes.sendKeys(targetName, session, windowId, pane, keys)) as IpcResult<void> | undefined
+  if (!result) {
+    throw new ApiError("not_implemented", "Panes not available")
+  }
+  return ipcInvoke(result)
+}
+
+export async function capturePane(
+  targetName: string,
+  session: string,
+  windowId: string,
+  pane: string,
+  maxBytes?: number,
+): Promise<{ output: string }> {
+  const result = (await window.emux?.panes.capture(targetName, session, windowId, pane, maxBytes)) as IpcResult<{ output: string }> | undefined
+  if (!result) {
+    throw new ApiError("not_implemented", "Panes not available")
+  }
+  return ipcInvoke(result)
+}
+
+export async function clearPane(
+  targetName: string,
+  session: string,
+  windowId: string,
+  pane: string,
+): Promise<void> {
+  const result = (await window.emux?.panes.clear(targetName, session, windowId, pane)) as IpcResult<void> | undefined
+  if (!result) {
+    throw new ApiError("not_implemented", "Panes not available")
+  }
+  return ipcInvoke(result)
+}
+
+export async function renameWindow(
+  targetName: string,
+  session: string,
+  windowId: string,
+  newName: string,
+): Promise<void> {
+  const result = (await window.emux?.windows.rename(targetName, session, windowId, newName)) as IpcResult<void> | undefined
+  if (!result) {
+    throw new ApiError("not_implemented", "Windows not available")
   }
   return ipcInvoke(result)
 }

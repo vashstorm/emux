@@ -250,7 +250,7 @@ describe("OmniWebSocket", () => {
     expect(onError).toHaveBeenCalledWith({ code: "unauthorized", message: "No API key" })
   })
 
-  test("forwards realtime error events to onMessage and onError", async () => {
+  test("forwards realtime error events to onMessage without treating them as connection errors", async () => {
     const onMessage = vi.fn()
     const onError = vi.fn()
     const client = new OmniWebSocket({
@@ -266,6 +266,6 @@ describe("OmniWebSocket", () => {
     mockEmux._triggerOutput(errorEvent)
 
     expect(onMessage).toHaveBeenCalledWith(errorEvent)
-    expect(onError).toHaveBeenCalledWith({ code: "unauthorized", message: "Bad DashScope key" })
+    expect(onError).not.toHaveBeenCalled()
   })
 })

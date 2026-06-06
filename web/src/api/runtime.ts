@@ -34,11 +34,15 @@ declare global {
         list: (targetName: string, session: string) => Promise<unknown>
         create: (targetName: string, session: string, name?: string) => Promise<unknown>
         delete: (targetName: string, session: string, windowId: string) => Promise<unknown>
+        rename: (targetName: string, session: string, windowId: string, newName: string) => Promise<unknown>
       }
       panes: {
         list: (targetName: string, session: string, windowId: string) => Promise<unknown>
         split: (targetName: string, session: string, windowId: string, paneId: string, direction?: string, size?: number) => Promise<unknown>
         delete: (targetName: string, session: string, windowId: string, paneId: string) => Promise<unknown>
+        sendKeys: (targetName: string, session: string, windowId: string, paneId: string, keys: string[]) => Promise<unknown>
+        capture: (targetName: string, session: string, windowId: string, paneId: string, maxBytes?: number) => Promise<unknown>
+        clear: (targetName: string, session: string, windowId: string, paneId: string) => Promise<unknown>
       }
       projects: {
         list: () => Promise<unknown>

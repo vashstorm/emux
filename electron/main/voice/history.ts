@@ -80,6 +80,19 @@ export class VoiceHistoryService {
     return message;
   }
 
+  correctLatestTranscript(conversationId: string, text: string): number {
+    if (!this.repository) {
+      return 0;
+    }
+
+    const correctedText = text.trim();
+    if (!correctedText) {
+      return 0;
+    }
+
+    return this.repository.updateLatestTranscript(conversationId, correctedText);
+  }
+
   clearHistory(): void {
     if (!this.repository) {
       return;
