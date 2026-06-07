@@ -37,6 +37,8 @@ export class AudioPipeline {
   private playbackSource: AudioBufferSourceNode | null = null
   private isCapturing = false
   private isPlaying = false
+  private playbackVolume = 1.0
+  private playbackGainNode: GainNode | null = null
 
   constructor(config: AudioPipelineConfig) {
     this.config = {
@@ -165,7 +167,12 @@ export class AudioPipeline {
 
     const source = this.playbackAudioCtx.createBufferSource()
     source.buffer = buffer
-    source.connect(this.playbackAudioCtx.destination)
+
+    this.playbackGainNode = this.playbackAudioCtx.createGain()
+    this.playbackGainNode.gain.value = this.playbackVolume
+
+    source.connect(this.playbackGainNode)
+    this.playbackGainNode.connect(this.playbackAudioCtx.destination)
 
     source.onended = () => {
       void this.drainPlaybackQueue(sampleRate)
@@ -189,11 +196,27 @@ export class AudioPipeline {
       void this.playbackAudioCtx.close()
       this.playbackAudioCtx = null
     }
+    this.playbackGainNode = null
     this.isPlaying = false
   }
 
   isActive(): boolean {
     return this.isCapturing
+  }
+
+  setVolume(volume: number): void {
+    this.playbackVolume = volume
+    if (this.playbackGainNode && this.playbackAudioCtx) {
+      try {
+        this.playbackGainNode.gain.setValueAtTime(volume, this.playbackAudioCtx.currentTime)
+      } catch {
+        this.playbackGainNode.gain.value = volume
+      }
+    }
+  }
+
+  getVolume(): number {
+    return this.playbackVolume
   }
 
   private resamplePCM(input: Float32Array, fromRate: number, toRate: number): Float32Array {

@@ -28,6 +28,10 @@ function mockAudioContext() {
       onended: null as (() => void) | null,
       buffer: null,
     }),
+    createGain: vi.fn().mockReturnValue({
+      gain: { value: 1.0, setValueAtTime: vi.fn() },
+      connect: vi.fn(),
+    }),
     destination: {},
     sampleRate: 48000,
   }
@@ -185,5 +189,33 @@ describe("AudioPipeline", () => {
       }
     ).resamplePCM(input, 8000, 16000)
     expect(result.length).toBe(8)
+  })
+
+  test("can get and set volume", async () => {
+    const devices = {
+      getUserMedia: vi.fn(),
+      createAudioContext: vi.fn().mockReturnValue(mockCtx),
+    }
+    const pipeline = new AudioPipeline({
+      sampleRateInput: 16000,
+      sampleRateOutput: 24000,
+      devices,
+    })
+
+    expect(pipeline.getVolume()).toBe(1.0)
+    pipeline.setVolume(0.5)
+    expect(pipeline.getVolume()).toBe(0.5)
+
+    // Trigger playback to initialize gain node
+    const base64 = btoa(String.fromCharCode(0, 0, 0, 0))
+    pipeline.enqueuePlayback(base64, 24000)
+    
+    // Wait for the async drainPlaybackQueue to proceed past the await
+    await new Promise(resolve => setTimeout(resolve, 10))
+    expect(mockCtx.createGain).toHaveBeenCalled()
+
+    // Setting volume while gain node exists
+    pipeline.setVolume(0.7)
+    expect(pipeline.getVolume()).toBe(0.7)
   })
 })

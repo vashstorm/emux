@@ -43,6 +43,7 @@ import {
   createSession,
   getProject,
   killSession,
+  listConnections,
   listPanes,
   listProjects,
   listSessions,
@@ -518,6 +519,10 @@ export function AiAssistant() {
   const [wsConnecting, setWsConnecting] = useState(false)
   const [micCapturing, setMicCapturing] = useState(false)
   const [audioMuted, setAudioMuted] = useState(false)
+  const [volume, setVolume] = useState(() => {
+    const saved = localStorage.getItem("omni-volume")
+    return saved !== null ? Number(saved) : 1.0
+  })
   const [micDisabled, setMicDisabled] = useState(false)
   const [micAvailable, setMicAvailable] = useState(() => getRuntimeFlags().omniAvailable)
   const [history, setHistory] = useState<OmniConversationMessage[]>([])
@@ -546,6 +551,8 @@ export function AiAssistant() {
   const [showTokenPopover, setShowTokenPopover] = useState(false)
   const [pulseActive, setPulseActive] = useState(false)
   const tokenMeterContainerRef = useRef<HTMLDivElement | null>(null)
+  const [showVolumePopover, setShowVolumePopover] = useState(false)
+  const volumePopoverRef = useRef<HTMLDivElement | null>(null)
 
   const prevTotalRef = useRef(0)
   const omniTranscriptRef = useRef(omniTranscript)
@@ -604,6 +611,33 @@ export function AiAssistant() {
     return () => document.removeEventListener("keydown", handleKeyDown)
   }, [showTokenPopover])
 
+  useEffect(() => {
+    const handleOutsideClick = (e: MouseEvent) => {
+      const target = e.target as Element | null
+      if (
+        showVolumePopover &&
+        volumePopoverRef.current &&
+        !volumePopoverRef.current.contains(e.target as Node) &&
+        !target?.closest(".voice-btn--audio") &&
+        !target?.closest(".voice-btn--muted")
+      ) {
+        setShowVolumePopover(false)
+      }
+    }
+    document.addEventListener("mousedown", handleOutsideClick)
+    return () => document.removeEventListener("mousedown", handleOutsideClick)
+  }, [showVolumePopover])
+
+  useEffect(() => {
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape" && showVolumePopover) {
+        setShowVolumePopover(false)
+      }
+    }
+    document.addEventListener("keydown", handleKeyDown)
+    return () => document.removeEventListener("keydown", handleKeyDown)
+  }, [showVolumePopover])
+
   const buildSessionContextMessage = useCallback((): VoiceSessionContextMessage | null => {
     const targetName = selectedPane?.connectionName ?? selectedTargetName
     if (!targetName) return null
@@ -627,6 +661,7 @@ export function AiAssistant() {
       if (context) {
         ws.send(context)
       }
+      return context
     },
     [buildSessionContextMessage],
   )
@@ -1071,6 +1106,7 @@ export function AiAssistant() {
       const routeId = stringParam(params, ["route_id", "routeId"])
       const routeParams = objectParam(params, "params") ?? params
 
+      // Delegate mutation intents to the existing handler
       if (routeId === "sessions.create") {
         void executeSessionMutationIntent("create_session", routeParams, callId, "invoke_backend_route", {
           routeId,
@@ -1092,13 +1128,255 @@ export function AiAssistant() {
         return
       }
 
-      const message = routeId
-        ? `Voice backend route is not implemented in the frontend executor: ${routeId}`
-        : "Backend route ID is required"
-      setError({ code: "voice_tool_failed", message })
-      sendToolResult("invoke_backend_route", callId, { error: message })
+      // Helper to invoke async backend routes and send the result
+      const invokeRoute = async () => {
+        switch (routeId) {
+          case "connections.list": {
+            const data = await listConnections()
+            sendToolResult("invoke_backend_route", callId, { output: data })
+            break
+          }
+
+          case "sessions.list": {
+            const targetName = resolveIntentTargetName(routeParams)
+            if (!targetName) {
+              sendToolResult("invoke_backend_route", callId, { error: "target_name is required for sessions.list" })
+              return
+            }
+            const data = await listSessions(targetName)
+            sendToolResult("invoke_backend_route", callId, { output: data })
+            break
+          }
+
+          case "sessions.analyze": {
+            const targetName = resolveIntentTargetName(routeParams)
+            const sessionName = resolveIntentSessionName(routeParams)
+            if (!targetName || !sessionName) {
+              sendToolResult("invoke_backend_route", callId, { error: "target_name and session_name are required for sessions.analyze" })
+              return
+            }
+            const data = await analyzeSession(targetName, sessionName)
+            sendToolResult("invoke_backend_route", callId, { output: data })
+            break
+          }
+
+          case "windows.list": {
+            const targetName = resolveIntentTargetName(routeParams)
+            const sessionName = resolveIntentSessionName(routeParams)
+            if (!targetName || !sessionName) {
+              sendToolResult("invoke_backend_route", callId, { error: "target_name and session_name are required for windows.list" })
+              return
+            }
+            const data = await listWindows(targetName, sessionName)
+            sendToolResult("invoke_backend_route", callId, { output: data })
+            break
+          }
+
+          case "windows.create": {
+            const targetName = resolveIntentTargetName(routeParams)
+            const sessionName = resolveIntentSessionName(routeParams)
+            if (!targetName || !sessionName) {
+              sendToolResult("invoke_backend_route", callId, { error: "target_name and session_name are required for windows.create" })
+              return
+            }
+            const windowName = stringParam(routeParams, ["window_name", "windowName", "name"])
+            const data = await createWindow(targetName, sessionName, windowName ?? undefined)
+            sendToolResult("invoke_backend_route", callId, { output: data })
+            break
+          }
+
+          case "windows.delete": {
+            const targetName = resolveIntentTargetName(routeParams)
+            const sessionName = resolveIntentSessionName(routeParams)
+            const windowId = stringParam(routeParams, ["window_id", "windowId"])
+            if (!targetName || !sessionName || !windowId) {
+              sendToolResult("invoke_backend_route", callId, { error: "target_name, session_name, and window_id are required for windows.delete" })
+              return
+            }
+            const data = await killWindow(targetName, sessionName, windowId)
+            sendToolResult("invoke_backend_route", callId, { output: data })
+            break
+          }
+
+          case "panes.list": {
+            const targetName = resolveIntentTargetName(routeParams)
+            const sessionName = resolveIntentSessionName(routeParams)
+            const windowId = stringParam(routeParams, ["window_id", "windowId"])
+            if (!targetName || !sessionName || !windowId) {
+              sendToolResult("invoke_backend_route", callId, { error: "target_name, session_name, and window_id are required for panes.list" })
+              return
+            }
+            const data = await listPanes(targetName, sessionName, windowId)
+            sendToolResult("invoke_backend_route", callId, { output: data })
+            break
+          }
+
+          case "panes.split": {
+            const targetName = resolveIntentTargetName(routeParams)
+            const sessionName = resolveIntentSessionName(routeParams)
+            const windowId = stringParam(routeParams, ["window_id", "windowId"])
+            const paneId = stringParam(routeParams, ["pane_id", "paneId", "pane"])
+            const horizontal = stringParam(routeParams, ["direction", "split_direction", "splitDirection"]) === "horizontal"
+            if (!targetName || !sessionName || !windowId || !paneId) {
+              sendToolResult("invoke_backend_route", callId, { error: "target_name, session_name, window_id, and pane_id are required for panes.split" })
+              return
+            }
+            const data = await splitPane(targetName, sessionName, windowId, paneId, horizontal)
+            sendToolResult("invoke_backend_route", callId, { output: data })
+            break
+          }
+
+          case "panes.delete": {
+            const targetName = resolveIntentTargetName(routeParams)
+            const sessionName = resolveIntentSessionName(routeParams)
+            const windowId = stringParam(routeParams, ["window_id", "windowId"])
+            const paneId = stringParam(routeParams, ["pane_id", "paneId", "pane"])
+            if (!targetName || !sessionName || !windowId || !paneId) {
+              sendToolResult("invoke_backend_route", callId, { error: "target_name, session_name, window_id, and pane_id are required for panes.delete" })
+              return
+            }
+            const data = await killPane(targetName, sessionName, windowId, paneId)
+            sendToolResult("invoke_backend_route", callId, { output: data })
+            break
+          }
+
+          case "projects.list": {
+            const data = await listProjects()
+            sendToolResult("invoke_backend_route", callId, { output: data })
+            break
+          }
+
+          case "projects.create": {
+            const name = stringParam(routeParams, ["name", "project_name", "projectName"])
+            if (!name) {
+              sendToolResult("invoke_backend_route", callId, { error: "name is required for projects.create" })
+              return
+            }
+            const data = await createProject({
+              name,
+              path: stringParam(routeParams, ["path"]) ?? undefined,
+              description: stringParam(routeParams, ["description"]) ?? undefined,
+            })
+            sendToolResult("invoke_backend_route", callId, { output: data })
+            break
+          }
+
+          case "projects.update": {
+            const id = stringParam(routeParams, ["id", "project_id", "projectId"])
+            if (!id) {
+              sendToolResult("invoke_backend_route", callId, { error: "id is required for projects.update" })
+              return
+            }
+            const data = await updateProject(id, {
+              name: stringParam(routeParams, ["name", "project_name", "projectName"]) ?? undefined,
+              path: stringParam(routeParams, ["path"]) ?? undefined,
+              description: stringParam(routeParams, ["description"]) ?? undefined,
+            })
+            sendToolResult("invoke_backend_route", callId, { output: data })
+            break
+          }
+
+          case "projects.delete": {
+            const id = stringParam(routeParams, ["id", "project_id", "projectId"])
+            if (!id) {
+              sendToolResult("invoke_backend_route", callId, { error: "id is required for projects.delete" })
+              return
+            }
+            const killSession = stringParam(routeParams, ["kill_session", "killSession"]) === "true"
+            await deleteProject(id, killSession)
+            sendToolResult("invoke_backend_route", callId, { output: { deleted: id } })
+            break
+          }
+
+          case "projects.launch": {
+            const id = stringParam(routeParams, ["id", "project_id", "projectId"])
+            if (!id) {
+              sendToolResult("invoke_backend_route", callId, { error: "id is required for projects.launch" })
+              return
+            }
+            const data = await launchProject(id)
+            sendToolResult("invoke_backend_route", callId, { output: data })
+            break
+          }
+
+          case "projects.sync_from_tmux": {
+            const id = stringParam(routeParams, ["id", "project_id", "projectId"])
+            if (!id) {
+              sendToolResult("invoke_backend_route", callId, { error: "id is required for projects.sync_from_tmux" })
+              return
+            }
+            const data = await syncProjectFromTmux(id)
+            sendToolResult("invoke_backend_route", callId, { output: data })
+            break
+          }
+
+          case "projects.generate_ai_html": {
+            const id = stringParam(routeParams, ["id", "project_id", "projectId"])
+            if (!id) {
+              sendToolResult("invoke_backend_route", callId, { error: "id is required for projects.generate_ai_html" })
+              return
+            }
+            const data = await generateProjectAiHtml(id)
+            sendToolResult("invoke_backend_route", callId, { output: data })
+            break
+          }
+
+          case "tmux_analysis.list": {
+            const options: Record<string, unknown> = {}
+            const limit = stringParam(routeParams, ["limit"])
+            const projectId = stringParam(routeParams, ["project_id", "projectId"])
+            const status = stringParam(routeParams, ["status"])
+            if (limit) options.limit = Number(limit)
+            if (projectId) options.projectId = projectId
+            if (status) options.status = status
+            const data = await listAiStats(options)
+            sendToolResult("invoke_backend_route", callId, { output: data })
+            break
+          }
+
+          case "tmux_analysis.cleanup": {
+            const options: Record<string, unknown> = {}
+            const projectId = stringParam(routeParams, ["project_id", "projectId"])
+            if (projectId) options.projectId = projectId
+            const data = await cleanupAiStats(options)
+            sendToolResult("invoke_backend_route", callId, { output: data })
+            break
+          }
+
+          case "ai_logs.list": {
+            const options: Record<string, unknown> = {}
+            const limit = stringParam(routeParams, ["limit"])
+            const before = stringParam(routeParams, ["before"])
+            if (limit) options.limit = Number(limit)
+            if (before) options.before = before
+            const data = await listAiLogs(options)
+            sendToolResult("invoke_backend_route", callId, { output: data })
+            break
+          }
+
+          case "ai_logs.clear": {
+            await clearAiLogs()
+            sendToolResult("invoke_backend_route", callId, { output: { cleared: true } })
+            break
+          }
+
+          default: {
+            const message = routeId
+              ? `Voice backend route is not implemented in the frontend executor: ${routeId}`
+              : "Backend route ID is required"
+            setError({ code: "voice_tool_failed", message })
+            sendToolResult("invoke_backend_route", callId, { error: message })
+          }
+        }
+      }
+
+      void invokeRoute().catch((error: unknown) => {
+        const message = error instanceof Error ? error.message : `Failed to execute backend route ${routeId}`
+        setError({ code: "voice_tool_failed", message })
+        sendToolResult("invoke_backend_route", callId, { error: message })
+      })
     },
-    [executeSessionMutationIntent, sendToolResult, setError],
+    [executeSessionMutationIntent, resolveIntentTargetName, resolveIntentSessionName, sendToolResult, setError],
   )
 
   const resolveIntentWindowQuery = useCallback(
@@ -1548,7 +1826,8 @@ export function AiAssistant() {
 
       if (skill === "get_current_focus") {
         if (wsRef.current?.isConnected()) {
-          sendSessionContext(wsRef.current)
+          const context = sendSessionContext(wsRef.current)
+          sendToolResult(skill, callId, { output: context })
         }
         return
       }
@@ -1710,6 +1989,7 @@ export function AiAssistant() {
       openProjectTarget,
       openWorkspaceTarget,
       sendSessionContext,
+      sendToolResult,
       setSelectedPane,
       setSelectedProject,
       setShowErrorLogsPanel,
@@ -2038,6 +2318,7 @@ export function AiAssistant() {
 
     if (!pipelineRef.current) {
       pipelineRef.current = createAudioPipeline()
+      pipelineRef.current.setVolume(volume)
     }
 
     try {
@@ -2108,9 +2389,36 @@ export function AiAssistant() {
       audioMutedRef.current = next
       if (next) {
         pipelineRef.current?.stopPlayback()
+      } else {
+        setVolume((v) => {
+          if (v === 0) {
+            localStorage.setItem("omni-volume", "0.5")
+            pipelineRef.current?.setVolume(0.5)
+            return 0.5
+          }
+          pipelineRef.current?.setVolume(v)
+          return v
+        })
       }
       return next
     })
+  }, [])
+
+  const handleVolumeChange = useCallback((event: React.ChangeEvent<HTMLInputElement>) => {
+    const val = parseFloat(event.target.value)
+    setVolume(val)
+    localStorage.setItem("omni-volume", String(val))
+    if (pipelineRef.current) {
+      pipelineRef.current.setVolume(val)
+    }
+    if (val > 0 && audioMutedRef.current) {
+      setAudioMuted(false)
+      audioMutedRef.current = false
+    } else if (val === 0 && !audioMutedRef.current) {
+      setAudioMuted(true)
+      audioMutedRef.current = true
+      pipelineRef.current?.stopPlayback()
+    }
   }, [])
 
   const handleStopResponse = useCallback(() => {
@@ -2168,6 +2476,7 @@ export function AiAssistant() {
       }
       if (!pipelineRef.current) {
         pipelineRef.current = createAudioPipeline()
+        pipelineRef.current.setVolume(volume)
       }
 
       const now = new Date().toISOString()
@@ -2731,16 +3040,53 @@ export function AiAssistant() {
           >
             <SendIcon fontSize="small" />
           </button>
-          <button
-            type="button"
-            className={`voice-btn ${audioMuted ? "voice-btn--muted" : "voice-btn--audio"}`}
-            aria-label={audioMuted ? "Unmute AI voice" : "Mute AI voice"}
-            aria-pressed={audioMuted}
-            onClick={handleMuteToggle}
-            disabled={isDisabled}
-          >
-            {audioMuted ? <VolumeOffIcon fontSize="small" /> : <VolumeUpIcon fontSize="small" />}
-          </button>
+          <div className="voice-volume-control-wrapper">
+            <button
+              type="button"
+              className={`voice-btn ${audioMuted ? "voice-btn--muted" : "voice-btn--audio"}`}
+              aria-label="Adjust AI voice volume"
+              aria-haspopup="true"
+              aria-expanded={showVolumePopover}
+              onClick={() => setShowVolumePopover(!showVolumePopover)}
+              disabled={isDisabled}
+            >
+              {audioMuted ? <VolumeOffIcon fontSize="small" /> : <VolumeUpIcon fontSize="small" />}
+            </button>
+            {showVolumePopover && (
+              <div className="voice-volume-popover" ref={volumePopoverRef} data-testid="voice-volume-popover">
+                <div className="voice-volume-header">
+                  <span className="voice-volume-pct">{audioMuted ? "—" : `${Math.round(volume * 100)}%`}</span>
+                  <button
+                    type="button"
+                    className={`voice-mute-icon-btn${audioMuted ? " voice-mute-icon-btn--muted" : ""}`}
+                    aria-label={audioMuted ? "Unmute AI voice" : "Mute AI voice"}
+                    aria-pressed={audioMuted}
+                    onClick={handleMuteToggle}
+                    disabled={isDisabled}
+                  >
+                    {audioMuted ? <VolumeOffIcon style={{ fontSize: 16 }} /> : <VolumeUpIcon style={{ fontSize: 16 }} />}
+                  </button>
+                </div>
+                <div className="voice-volume-track-wrap">
+                  <div
+                    className="voice-volume-track-bg"
+                    style={{ "--volume-fill": `${audioMuted ? 0 : volume * 100}%` } as React.CSSProperties}
+                  />
+                  <input
+                    type="range"
+                    className="voice-volume-slider-popover"
+                    min="0"
+                    max="1"
+                    step="0.05"
+                    value={volume}
+                    onChange={handleVolumeChange}
+                    disabled={isDisabled}
+                    aria-label="Volume level"
+                  />
+                </div>
+              </div>
+            )}
+          </div>
           {isRunning ? (
             <button
               type="button"

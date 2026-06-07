@@ -22,6 +22,7 @@ const audioPipelineMocks = vi.hoisted(() => ({
   startCapture: vi.fn(),
   stopCapture: vi.fn(),
   stopPlayback: vi.fn(),
+  setVolume: vi.fn(),
 }))
 
 vi.mock("../api/client.js", () => ({
@@ -88,6 +89,7 @@ vi.mock("../api/audioPipeline.js", () => ({
       startCapture: audioPipelineMocks.startCapture,
       stopCapture: audioPipelineMocks.stopCapture,
       stopPlayback: audioPipelineMocks.stopPlayback,
+      setVolume: audioPipelineMocks.setVolume,
     }
   }),
 }))
@@ -107,6 +109,7 @@ beforeEach(() => {
   audioPipelineMocks.startCapture.mockResolvedValue(undefined)
   audioPipelineMocks.stopCapture.mockClear()
   audioPipelineMocks.stopPlayback.mockClear()
+  audioPipelineMocks.setVolume.mockClear()
   window.emux!.voice.openMicrophoneSettings = vi.fn().mockResolvedValue({
     ok: true,
     data: { opened: true },
@@ -360,7 +363,7 @@ describe("AiAssistant", () => {
     const controls = document.querySelector(".ai-assistant-controls")
     expect(controls?.querySelectorAll("button")).toHaveLength(3)
     expect(screen.getByRole("button", { name: "Send message" })).toBeInTheDocument()
-    expect(screen.getByRole("button", { name: "Mute AI voice" })).toBeInTheDocument()
+    expect(screen.getByRole("button", { name: "Adjust AI voice volume" })).toBeInTheDocument()
     expect(screen.getByRole("button", { name: "Start listening" })).toBeInTheDocument()
   })
 
@@ -1315,6 +1318,22 @@ describe("AiAssistant", () => {
       },
       connectionType: "local",
     })
+    expect(voiceClientMocks.send).toHaveBeenCalledWith(
+      expect.objectContaining({
+        type: "tool_result",
+        skill: "get_current_focus",
+        output: {
+          type: "session_context",
+          target: {
+            targetName: "local",
+            session: "main",
+            window: "@1",
+            pane: "%2",
+          },
+          connectionType: "local",
+        },
+      }),
+    )
   })
 
   test("executes list_sessions intent with the real sessions API and returns tool result", async () => {
@@ -1557,6 +1576,9 @@ describe("AiAssistant", () => {
       ctx.setOmniStatus("idle")
     })
 
+    // Click to open volume popover
+    fireEvent.click(screen.getByRole("button", { name: "Adjust AI voice volume" }))
+    // Click to mute
     fireEvent.click(screen.getByRole("button", { name: "Mute AI voice" }))
 
     fireEvent.change(screen.getByRole("textbox", { name: "Message AI Assistant" }), {
