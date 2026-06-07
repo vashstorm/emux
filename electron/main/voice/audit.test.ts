@@ -1,5 +1,7 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { voiceAuditLogger } from "./audit.js";
+import log from "electron-log/main";
+import * as fs from "fs";
 
 vi.mock("electron-log/main", () => ({
   default: {
@@ -22,6 +24,10 @@ vi.mock("fs", () => ({
 
 describe("audit.ts", () => {
   describe("VoiceAuditLogger", () => {
+    beforeEach(() => {
+      vi.clearAllMocks();
+    });
+
     it("should export voiceAuditLogger instance", () => {
       expect(voiceAuditLogger).toBeDefined();
     });
@@ -60,6 +66,22 @@ describe("audit.ts", () => {
 
     it("should have api error logging method", () => {
       expect(typeof voiceAuditLogger.logApiError).toBe("function");
+    });
+
+    it("should log session start to log.info and to file if enabled", () => {
+      voiceAuditLogger.configure("/mock/path/audit.log", true);
+      voiceAuditLogger.logSessionStart("session-1", "conv-1", "model-1");
+
+      expect(log.info).toHaveBeenCalled();
+      expect(fs.appendFileSync).toHaveBeenCalled();
+    });
+
+    it("should NOT log audio_sent to log.info but should log to file if enabled", () => {
+      voiceAuditLogger.configure("/mock/path/audit.log", true);
+      voiceAuditLogger.logAudioSent("session-1", "conv-1", 100);
+
+      expect(log.info).not.toHaveBeenCalled();
+      expect(fs.appendFileSync).toHaveBeenCalled();
     });
   });
 });

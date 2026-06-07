@@ -47,7 +47,9 @@ class VoiceAuditLogger {
     const timestamp = new Date().toISOString();
     const fullEvent: AuditEvent = { ...event, timestamp };
 
-    log.info(`[VOICE_AUDIT] ${event.type}: ${JSON.stringify(fullEvent)}`);
+    if (event.type !== "audio_sent") {
+      log.info(`[VOICE_AUDIT] ${event.type}: ${JSON.stringify(fullEvent)}`);
+    }
 
     if (this.enabled && this.auditLogPath) {
       try {
