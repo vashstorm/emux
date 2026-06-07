@@ -13,6 +13,26 @@ function joined(fields: string[]): string {
   return fields.join("\x1f");
 }
 
+function makePaneRow(overrides: Partial<Record<string, string>> = {}): string {
+  const defaults = {
+    id: "%4",
+    title: "vim",
+    index: "3",
+    active: "0",
+    width: "100",
+    height: "30",
+    left: "10",
+    top: "0",
+    dead: "0",
+    inputOff: "0",
+    inMode: "0",
+    alternateOn: "0",
+    currentCommand: "vim",
+  };
+
+  return joined(Object.values({ ...defaults, ...overrides }));
+}
+
 describe("parse", () => {
   describe("parseSessionRow", () => {
     it("should parse session row with all fields", () => {
@@ -107,21 +127,7 @@ describe("parse", () => {
 
   describe("parsePaneRow", () => {
     it("should parse pane row with all fields", () => {
-      const row = joined([
-        "%4",
-        "vim",
-        "3",
-        "0",
-        "100",
-        "30",
-        "10",
-        "0",
-        "0",
-        "0",
-        "0",
-        "0",
-        "vim",
-      ]);
+      const row = makePaneRow();
       const pane = parsePaneRow(row);
       expect(pane.ID).toBe("%4");
       expect(pane.Title).toBe("vim");
@@ -134,101 +140,52 @@ describe("parse", () => {
     });
 
     it("should handle active=1", () => {
-      const row = joined([
-        "%1",
-        "bash",
-        "0",
-        "1",
-        "80",
-        "24",
-        "0",
-        "0",
-        "0",
-        "0",
-        "0",
-        "0",
-        "bash",
-      ]);
+      const row = makePaneRow({
+        id: "%1",
+        title: "bash",
+        index: "0",
+        active: "1",
+        width: "80",
+        height: "24",
+        left: "0",
+        currentCommand: "bash",
+      });
       const pane = parsePaneRow(row);
       expect(pane.Active).toBe(true);
     });
 
     it("should derive attention state from vim", () => {
-      const row = joined([
-        "%4",
-        "vim",
-        "3",
-        "0",
-        "100",
-        "30",
-        "10",
-        "0",
-        "0",
-        "0",
-        "0",
-        "0",
-        "vim",
-      ]);
+      const row = makePaneRow();
       const pane = parsePaneRow(row);
       expect(pane.AttentionState).toBe("attention");
     });
 
     it("should derive attention state from in_mode", () => {
-      const row = joined([
-        "%4",
-        "bash",
-        "3",
-        "0",
-        "100",
-        "30",
-        "10",
-        "0",
-        "0",
-        "0",
-        "1",
-        "0",
-        "bash",
-      ]);
+      const row = makePaneRow({
+        title: "bash",
+        inMode: "1",
+        currentCommand: "bash",
+      });
       const pane = parsePaneRow(row);
       expect(pane.AttentionState).toBe("attention");
     });
 
     it("should derive attention state from input_off", () => {
-      const row = joined([
-        "%4",
-        "bash",
-        "3",
-        "0",
-        "100",
-        "30",
-        "10",
-        "0",
-        "0",
-        "1",
-        "0",
-        "0",
-        "bash",
-      ]);
+      const row = makePaneRow({
+        title: "bash",
+        inputOff: "1",
+        currentCommand: "bash",
+      });
       const pane = parsePaneRow(row);
       expect(pane.AttentionState).toBe("attention");
     });
 
     it("should return explicit attention when dead", () => {
-      const row = joined([
-        "%4",
-        "bash",
-        "3",
-        "0",
-        "100",
-        "30",
-        "10",
-        "0",
-        "1",
-        "0",
-        "0",
-        "0",
-        "bash",
-      ]);
+      const row = makePaneRow({
+        title: "bash",
+        dead: "1",
+        currentCommand: "bash",
+      });
       const pane = parsePaneRow(row);
       expect(pane.AttentionState).toBe("explicit");
     });
@@ -283,8 +240,23 @@ describe("parse", () => {
   describe("parsePanesOutput", () => {
     it("should parse multiple panes", () => {
       const output = [
-        joined(["%1", "bash", "0", "1", "80", "24", "0", "0", "0", "0", "0", "0", "bash"]),
-        joined(["%2", "vim", "1", "0", "40", "24", "40", "0", "0", "0", "0", "0", "vim"]),
+        makePaneRow({
+          id: "%1",
+          title: "bash",
+          index: "0",
+          active: "1",
+          width: "80",
+          height: "24",
+          left: "0",
+          currentCommand: "bash",
+        }),
+        makePaneRow({
+          id: "%2",
+          index: "1",
+          width: "40",
+          height: "24",
+          left: "40",
+        }),
       ].join("\n");
       const panes = parsePanesOutput(output);
       expect(panes).toHaveLength(2);
@@ -298,43 +270,20 @@ describe("parse", () => {
   });
 
   describe("deriveAttentionState", () => {
-    it("should return attention for vim", () => {
-      expect(deriveAttentionState("vim", false, false, false)).toBe("attention");
+    it("returns attention for known editor names", () => {
+      for (const title of ["vim", "emacs", "nano", "less", "man"]) {
+        expect(deriveAttentionState(title, false, false, false)).toBe("attention");
+      }
     });
 
-    it("should return attention for emacs", () => {
-      expect(deriveAttentionState("emacs", false, false, false)).toBe("attention");
-    });
-
-    it("should return attention for nano", () => {
-      expect(deriveAttentionState("nano", false, false, false)).toBe("attention");
-    });
-
-    it("should return attention for less", () => {
-      expect(deriveAttentionState("less", false, false, false)).toBe("attention");
-    });
-
-    it("should return attention for man", () => {
-      expect(deriveAttentionState("man", false, false, false)).toBe("attention");
-    });
-
-    it("should return attention for in_mode", () => {
+    it("returns attention when any flag is set", () => {
       expect(deriveAttentionState("bash", true, false, false)).toBe("attention");
-    });
-
-    it("should return attention for input_off", () => {
       expect(deriveAttentionState("bash", false, true, false)).toBe("attention");
-    });
-
-    it("should return attention for alternate_on", () => {
       expect(deriveAttentionState("bash", false, false, true)).toBe("attention");
     });
 
-    it("should return none for normal bash", () => {
+    it("returns none for normal shell", () => {
       expect(deriveAttentionState("bash", false, false, false)).toBe("none");
-    });
-
-    it("should return none for zsh", () => {
       expect(deriveAttentionState("zsh", false, false, false)).toBe("none");
     });
   });

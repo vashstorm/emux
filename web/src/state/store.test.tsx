@@ -636,82 +636,37 @@ describe("UISettings uiScaleStep", () => {
     expect(screen.getByTestId("scale-step").textContent).toBe("2")
   })
 
-  test("migrates legacy fontSize to uiScaleStep: fontSize 18 maps to step 3", () => {
-    localStorage.setItem(
-      UI_SETTINGS_STORAGE_KEY,
-      JSON.stringify({
-        theme: "dark",
-        windowTheme: "dark",
-        fontSize: 18,
-        terminalFontSize: 14,
-        terminalFontWeight: "normal",
-      }),
-    )
-
+  test("migrates legacy fontSize to uiScaleStep", () => {
     function ScaleStepProbe() {
       const { uiSettings } = useAppState()
       return <span data-testid="scale-step">{uiSettings.uiScaleStep}</span>
     }
 
-    render(
-      <AppProvider>
-        <ScaleStepProbe />
-      </AppProvider>,
-    )
-
-    expect(screen.getByTestId("scale-step").textContent).toBe("3")
-  })
-
-  test("migrates legacy fontSize to uiScaleStep: fontSize 20 maps to step 4 (clamped)", () => {
-    localStorage.setItem(
-      UI_SETTINGS_STORAGE_KEY,
-      JSON.stringify({
-        theme: "dark",
-        windowTheme: "dark",
-        fontSize: 20,
-        terminalFontSize: 14,
-        terminalFontWeight: "normal",
-      }),
-    )
-
-    function ScaleStepProbe() {
-      const { uiSettings } = useAppState()
-      return <span data-testid="scale-step">{uiSettings.uiScaleStep}</span>
+    const cases = [
+      { fontSize: 18, expected: "3" },
+      { fontSize: 20, expected: "4" },
+      { fontSize: 16, expected: "0" },
+    ]
+    for (const { fontSize, expected } of cases) {
+      localStorage.removeItem(UI_SETTINGS_STORAGE_KEY)
+      localStorage.setItem(
+        UI_SETTINGS_STORAGE_KEY,
+        JSON.stringify({
+          theme: "dark",
+          windowTheme: "dark",
+          fontSize,
+          terminalFontSize: 14,
+          terminalFontWeight: "normal",
+        }),
+      )
+      const { unmount } = render(
+        <AppProvider>
+          <ScaleStepProbe />
+        </AppProvider>,
+      )
+      expect(screen.getByTestId("scale-step").textContent).toBe(expected)
+      unmount()
     }
-
-    render(
-      <AppProvider>
-        <ScaleStepProbe />
-      </AppProvider>,
-    )
-
-    expect(screen.getByTestId("scale-step").textContent).toBe("4")
-  })
-
-  test("migrates legacy fontSize to uiScaleStep: fontSize 16 maps to step 0", () => {
-    localStorage.setItem(
-      UI_SETTINGS_STORAGE_KEY,
-      JSON.stringify({
-        theme: "dark",
-        windowTheme: "dark",
-        fontSize: 16,
-        terminalFontSize: 14,
-        terminalFontWeight: "normal",
-      }),
-    )
-
-    function ScaleStepProbe() {
-      const { uiSettings } = useAppState()
-      return <span data-testid="scale-step">{uiSettings.uiScaleStep}</span>
-    }
-
-    render(
-      <AppProvider>
-        <ScaleStepProbe />
-      </AppProvider>,
-    )
-
-    expect(screen.getByTestId("scale-step").textContent).toBe("0")
   })
 
   test("prefers uiScaleStep over legacy fontSize when both present", () => {
@@ -941,90 +896,50 @@ describe("voice state", () => {
     )
   }
 
-  test("default voice status is disabled", () => {
+  test("voice state defaults", () => {
     renderWithProvider()
     expect(screen.getByTestId("voice-status").textContent).toBe("disabled")
-  })
-
-  test("default transcript is empty", () => {
-    renderWithProvider()
     expect(screen.getByTestId("voice-transcript").textContent).toBe("empty")
-  })
-
-  test("default confirmation is null", () => {
-    renderWithProvider()
     expect(screen.getByTestId("voice-confirmation").textContent).toBe("null")
-  })
-
-  test("default voice error is null", () => {
-    renderWithProvider()
     expect(screen.getByTestId("voice-error").textContent).toBe("null")
-  })
-
-  test("setOmniStatus updates status", () => {
-    renderWithProvider()
-    fireEvent.click(screen.getByTestId("set-voice-listening"))
-    expect(screen.getByTestId("voice-status").textContent).toBe("listening")
-  })
-
-  test("setOmniError updates error", () => {
-    renderWithProvider()
-    fireEvent.click(screen.getByTestId("set-voice-error"))
-    expect(screen.getByTestId("voice-error").textContent).toBe("access denied")
-  })
-
-  test("appendVoiceTranscript appends text", () => {
-    renderWithProvider()
-    fireEvent.click(screen.getByTestId("append-transcript"))
-    expect(screen.getByTestId("voice-transcript").textContent).toBe("hello ")
-    fireEvent.click(screen.getByTestId("append-transcript"))
-    expect(screen.getByTestId("voice-transcript").textContent).toBe("hello hello ")
-  })
-
-  test("setOmniTranscript replaces transcript", () => {
-    renderWithProvider()
-    fireEvent.click(screen.getByTestId("append-transcript"))
-    fireEvent.click(screen.getByTestId("set-transcript"))
-    expect(screen.getByTestId("voice-transcript").textContent).toBe("done")
-  })
-
-  test("setOmniConfirmation sets confirmation", () => {
-    renderWithProvider()
-    fireEvent.click(screen.getByTestId("set-confirmation"))
-    expect(screen.getByTestId("voice-confirmation").textContent).toBe("c1:send_to_pane")
-  })
-
-  test("clearing confirmation sets null", () => {
-    renderWithProvider()
-    fireEvent.click(screen.getByTestId("set-confirmation"))
-    expect(screen.getByTestId("voice-confirmation").textContent).toBe("c1:send_to_pane")
-    fireEvent.click(screen.getByTestId("clear-confirmation"))
-    expect(screen.getByTestId("voice-confirmation").textContent).toBe("null")
-  })
-
-  test("clearing voice error sets null", () => {
-    renderWithProvider()
-    fireEvent.click(screen.getByTestId("set-voice-error"))
-    expect(screen.getByTestId("voice-error").textContent).toBe("access denied")
-    fireEvent.click(screen.getByTestId("clear-voice-error"))
-    expect(screen.getByTestId("voice-error").textContent).toBe("null")
-  })
-
-  test("default voice history is empty", () => {
-    renderWithProvider()
     expect(screen.getByTestId("voice-history-count").textContent).toBe("0")
   })
 
-  test("setOmniHistory updates history", () => {
+  test("voice state setters update correctly", () => {
     renderWithProvider()
+
+    fireEvent.click(screen.getByTestId("set-voice-listening"))
+    expect(screen.getByTestId("voice-status").textContent).toBe("listening")
+
+    fireEvent.click(screen.getByTestId("set-voice-error"))
+    expect(screen.getByTestId("voice-error").textContent).toBe("access denied")
+
+    fireEvent.click(screen.getByTestId("append-transcript"))
+    fireEvent.click(screen.getByTestId("append-transcript"))
+    expect(screen.getByTestId("voice-transcript").textContent).toBe("hello hello ")
+
+    fireEvent.click(screen.getByTestId("set-transcript"))
+    expect(screen.getByTestId("voice-transcript").textContent).toBe("done")
+
+    fireEvent.click(screen.getByTestId("set-confirmation"))
+    expect(screen.getByTestId("voice-confirmation").textContent).toBe("c1:send_to_pane")
+
     fireEvent.click(screen.getByTestId("set-voice-history"))
     expect(screen.getByTestId("voice-history-count").textContent).toBe("1")
   })
 
-  test("clearing voice history sets empty array", () => {
+  test("voice state clearing works", () => {
     renderWithProvider()
+
+    fireEvent.click(screen.getByTestId("set-voice-error"))
+    fireEvent.click(screen.getByTestId("clear-voice-error"))
+    expect(screen.getByTestId("voice-error").textContent).toBe("null")
+
+    fireEvent.click(screen.getByTestId("set-confirmation"))
+    fireEvent.click(screen.getByTestId("clear-confirmation"))
+    expect(screen.getByTestId("voice-confirmation").textContent).toBe("null")
+
     fireEvent.click(screen.getByTestId("set-voice-history"))
-    expect(screen.getByTestId("voice-history-count").textContent).toBe("1")
     fireEvent.click(screen.getByTestId("clear-voice-history"))
     expect(screen.getByTestId("voice-history-count").textContent).toBe("0")
   })

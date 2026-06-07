@@ -2078,16 +2078,7 @@
 
 /* Chrome-like Vertical Divider Line between inactive tabs */
 .window-tab::after {
-  content: "";
-  position: absolute;
-  right: 0;
-  top: 50%;
-  transform: translateY(-50%);
-  width: 1px;
-  height: 18px;
-  background-color: var(--color-panel-border);
-  opacity: 0.2;
-  transition: opacity var(--transition-fast);
+  display: none;
 }
 
 /* Hide divider line for the last tab */

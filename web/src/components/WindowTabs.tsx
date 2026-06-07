@@ -402,7 +402,7 @@ export const WindowTabs = memo(function WindowTabs({
             display: "none",
           },
           "& .MuiTabs-flexContainer": {
-            gap: "0px",
+            gap: "6px",
             alignItems: "flex-end",
             paddingLeft: "6px",
             paddingRight: "6px",
