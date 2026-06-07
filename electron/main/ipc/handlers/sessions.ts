@@ -14,7 +14,6 @@ import { ipcResultOk, ipcResultErr, type IpcResult } from '../../../shared/ipc.j
 import log from 'electron-log/main'
 import { getStoredConnectionName, getStoredConnectionType } from './connection-utils.js'
 import { AiUsageRepository } from '../../storage/ai-usage.js'
-import { AiLogRepository } from '../../storage/ai-logs.js'
 import { TmuxAnalysisService } from '../../services/tmux-analysis.js'
 
 export function createSessionsHandlers(appState: AppState) {
@@ -133,8 +132,7 @@ export function createSessionsHandlers(appState: AppState) {
         return ipcResultErr({ code: 'bad_request', message: 'Only local connections are supported in V1' })
       }
       const usageRepo = new AiUsageRepository(appState.storage)
-      const aiLogRepo = new AiLogRepository(appState.storage)
-      const analysisService = new TmuxAnalysisService(tmuxAdapter, usageRepo, aiLogRepo)
+      const analysisService = new TmuxAnalysisService(tmuxAdapter, usageRepo, null)
       const config = configStore.snapshot()
       const result = await analysisService.analyzeSession({
         targetName: payload.targetName,

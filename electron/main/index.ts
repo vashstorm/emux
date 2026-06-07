@@ -70,7 +70,6 @@ app.whenReady().then(async () => {
       configStore,
       new AiUsageRepository(dbConnection),
       fetch,
-      aiLogRepo,
     )
     const skillService = new SkillService(configStore.getPath())
     const logService = new LogService(aiLogRepo)

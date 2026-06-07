@@ -53,6 +53,7 @@ describe("SkillService", () => {
     "create_session",
     "rename_session",
     "delete_session",
+    "switch_window",
     "create_window",
     "rename_window",
     "delete_window",
@@ -277,7 +278,7 @@ Read the focused pane.
 
       expect(skills.map((skill) => skill.id)).toEqual(expectedBuiltInSkillIds)
       expect(new Set(skills.map((skill) => skill.id)).size).toBe(skills.length)
-      expect(skills).toHaveLength(41)
+      expect(skills).toHaveLength(42)
 
       for (const skill of skills) {
         expect(skill.id).toMatch(/^[a-z][a-z0-9_]*$/)
