@@ -5,6 +5,8 @@ import type { TmuxAdapter } from "../tmux/adapter.js";
 import type { ConfigStore } from "../config/store.js";
 import type { IntelligenceConfig, IntelligenceProviderConfig } from "../config/types.js";
 import type { AiUsageRepository } from "../storage/ai-usage.js";
+import type { AiLogRepository } from "../storage/ai-logs.js";
+import { randomHex } from "../storage/utils.js";
 
 interface ProviderHtmlResponse {
   html: string;
@@ -23,7 +25,8 @@ export class ProjectService {
     private readonly tmux: TmuxAdapter,
     private readonly configStore?: ConfigStore,
     private readonly usageRepo?: AiUsageRepository,
-    private readonly fetchImpl: typeof fetch = fetch
+    private readonly fetchImpl: typeof fetch = fetch,
+    private readonly aiLogRepo?: AiLogRepository,
   ) {}
 
   list(): Project[] {
@@ -134,6 +137,7 @@ export class ProjectService {
     }
 
     const startedAt = Date.now();
+    const conversationId = randomHex(16);
     const generating = this.projectRepo.updateAiResult(id, project.ai_html, "generating", "", project);
     const current = generating ?? project;
     const config = this.configStore?.snapshot().intelligence;
@@ -150,6 +154,7 @@ export class ProjectService {
       });
 
       this.projectRepo.updateAiResult(id, response.html, "completed", "", current);
+      const durationMs = Date.now() - startedAt;
       this.usageRepo?.insert({
         project_id: id,
         provider: activeProvider.provider,
@@ -157,7 +162,7 @@ export class ProjectService {
         target_name: id,
         session_name: project.session_name,
         status: "success",
-        duration_ms: Date.now() - startedAt,
+        duration_ms: durationMs,
         prompt_tokens: response.promptTokens,
         completion_tokens: response.completionTokens,
         total_tokens: response.totalTokens,
@@ -167,6 +172,21 @@ export class ProjectService {
           htmlBytes: Buffer.byteLength(response.html, "utf8"),
           raw: response.raw,
         }),
+      });
+
+      this.aiLogRepo?.insert({
+        conversation_id: conversationId,
+        event_kind: "completion",
+        model: activeProvider.model,
+        status: "success",
+        prompt_text: buildProjectHtmlUserPrompt(current),
+        metrics_json: JSON.stringify({
+          promptTokens: response.promptTokens,
+          completionTokens: response.completionTokens,
+          totalTokens: response.totalTokens,
+        }),
+        duration_ms: durationMs,
+        raw_event_json: JSON.stringify(response.raw),
       });
 
       return {
@@ -179,6 +199,7 @@ export class ProjectService {
       const message = err instanceof Error ? err.message : String(err);
       log.error("Project AI HTML generation failed:", err);
       this.projectRepo.updateAiResult(id, current.ai_html, "error", message, current);
+      const errorDurationMs = Date.now() - startedAt;
       this.usageRepo?.insert({
         project_id: id,
         provider: activeProvider?.provider || config?.provider || config?.active_provider || "",
@@ -186,7 +207,7 @@ export class ProjectService {
         target_name: id,
         session_name: project.session_name,
         status: "error",
-        duration_ms: Date.now() - startedAt,
+        duration_ms: errorDurationMs,
         error_message: message,
         response_json: JSON.stringify({
           operation: "project_ai_html",
@@ -194,6 +215,16 @@ export class ProjectService {
           error: message,
         }),
       });
+
+      this.aiLogRepo?.insert({
+        conversation_id: conversationId,
+        event_kind: "completion",
+        model: activeProvider?.model || config?.model || "",
+        status: "error",
+        error_message: message,
+        duration_ms: errorDurationMs,
+      });
+
       throw err;
     }
   }

@@ -75,7 +75,7 @@ describe("TmuxAnalysisService", () => {
       }),
     ) as unknown as typeof fetch;
 
-    const service = new TmuxAnalysisService(tmux, usageRepo, fetchImpl);
+    const service = new TmuxAnalysisService(tmux, usageRepo, null, fetchImpl);
     const result = await service.analyzeSession({
       targetName: "local",
       session: "dev",
@@ -104,7 +104,7 @@ describe("TmuxAnalysisService", () => {
     const usageRepo = {
       insert: vi.fn(),
     } as unknown as AiUsageRepository;
-    const service = new TmuxAnalysisService(tmux, usageRepo, vi.fn() as unknown as typeof fetch);
+    const service = new TmuxAnalysisService(tmux, usageRepo, null, vi.fn() as unknown as typeof fetch);
     const config = makeConfig();
     config.enabled = false;
 
@@ -145,7 +145,7 @@ describe("TmuxAnalysisService", () => {
       makeResponse({ error: { message: "rate limited" } }, false, 429),
     ) as unknown as typeof fetch;
 
-    const service = new TmuxAnalysisService(tmux, usageRepo, fetchImpl);
+    const service = new TmuxAnalysisService(tmux, usageRepo, null, fetchImpl);
     const result = await service.analyzeSession({
       targetName: "local",
       session: "dev",

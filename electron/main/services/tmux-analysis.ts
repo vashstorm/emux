@@ -2,6 +2,8 @@ import log from "electron-log/main";
 import type { IntelligenceConfig, IntelligenceProviderConfig } from "../config/types.js";
 import type { TmuxAdapter } from "../tmux/adapter.js";
 import type { AiUsageRepository } from "../storage/ai-usage.js";
+import type { AiLogRepository } from "../storage/ai-logs.js";
+import { randomHex } from "../storage/utils.js";
 import type { OperationResponse, WindowInfo } from "../../shared/types.js";
 
 interface TmuxAnalysisOptions {
@@ -29,6 +31,7 @@ export class TmuxAnalysisService {
   constructor(
     private readonly tmux: TmuxAdapter,
     private readonly usageRepo: AiUsageRepository,
+    private readonly aiLogRepo: AiLogRepository | null = null,
     private readonly fetchImpl: typeof fetch = fetch,
   ) {}
 
@@ -46,9 +49,10 @@ export class TmuxAnalysisService {
       };
     }
 
+    const conversationId = randomHex(16);
     const maxConcurrency = Math.max(1, Math.min(options.config.max_concurrency || 1, windows.length));
     const results = await runWithConcurrency(windows, maxConcurrency, (window) =>
-      this.analyzeWindow(options, provider, window)
+      this.analyzeWindow(options, provider, window, conversationId)
     );
 
     const successCount = results.filter((result) => result.status === "success").length;
@@ -68,13 +72,16 @@ export class TmuxAnalysisService {
     options: TmuxAnalysisOptions,
     provider: IntelligenceProviderConfig,
     window: WindowInfo,
+    conversationId: string,
   ): Promise<AnalyzeWindowResult> {
     const startedAt = Date.now();
     const windowTarget = `${options.session}:${window.Index}`;
+    let promptText: string | undefined;
 
     try {
       const captured = await this.tmux.capturePane(window.ActivePaneID || windowTarget);
       const terminalText = trimUtf8(captured, options.config.max_bytes);
+      promptText = buildUserPrompt(options.session, window, terminalText);
       const response = await this.requestAnalysis(provider, {
         session: options.session,
         window,
@@ -82,13 +89,14 @@ export class TmuxAnalysisService {
         timeoutMs: Math.max(1, options.config.timeout_sec || 1) * 1000,
       });
 
+      const durationMs = Date.now() - startedAt;
       this.usageRepo.insert({
         provider: provider.provider,
         model: provider.model,
         target_name: options.targetName,
         session_name: options.session,
         status: "success",
-        duration_ms: Date.now() - startedAt,
+        duration_ms: durationMs,
         prompt_tokens: response.promptTokens,
         completion_tokens: response.completionTokens,
         total_tokens: response.totalTokens,
@@ -106,17 +114,33 @@ export class TmuxAnalysisService {
         }),
       });
 
+      this.aiLogRepo?.insert({
+        conversation_id: conversationId,
+        event_kind: "completion",
+        model: provider.model,
+        status: "success",
+        prompt_text: promptText,
+        metrics_json: JSON.stringify({
+          promptTokens: response.promptTokens,
+          completionTokens: response.completionTokens,
+          totalTokens: response.totalTokens,
+        }),
+        duration_ms: durationMs,
+        raw_event_json: JSON.stringify(response.raw),
+      });
+
       return { status: "success" };
     } catch (err) {
       const message = err instanceof Error ? err.message : String(err);
       log.error(`Tmux analysis failed for ${windowTarget}:`, err);
+      const durationMs = Date.now() - startedAt;
       this.usageRepo.insert({
         provider: provider.provider,
         model: provider.model,
         target_name: options.targetName,
         session_name: options.session,
         status: "error",
-        duration_ms: Date.now() - startedAt,
+        duration_ms: durationMs,
         error_message: message,
         window_number: window.Index,
         response_json: JSON.stringify({
@@ -131,6 +155,17 @@ export class TmuxAnalysisService {
           },
         }),
       });
+
+      this.aiLogRepo?.insert({
+        conversation_id: conversationId,
+        event_kind: "completion",
+        model: provider.model,
+        status: "error",
+        prompt_text: promptText,
+        error_message: message,
+        duration_ms: durationMs,
+      });
+
       return { status: "error" };
     }
   }

@@ -22,6 +22,7 @@ import { voiceHistoryService, type VoiceHistoryQuery } from "./history.js";
 import { randomHex } from "../storage/utils.js";
 import log from "electron-log/main";
 import { EventEmitter } from "events";
+import type { AiLogRepository } from "../storage/ai-logs.js";
 
 export interface VoiceSession {
   sessionId: string;
@@ -69,14 +70,17 @@ export class VoiceExecutor extends EventEmitter {
   private audioBuffer: Uint8Array[] = [];
   private pendingSkillUsageTokens = 0;
   private emittedFunctionCallIds = new Set<string>();
+  private aiLogRepo: AiLogRepository | null = null;
+  private toolCallStartTimes = new Map<string, number>();
 
   constructor() {
     super();
   }
 
-  configure(configStore: ConfigStore, skillProvider?: VoiceSkillProvider): void {
+  configure(configStore: ConfigStore, skillProvider?: VoiceSkillProvider, aiLogRepo?: AiLogRepository): void {
     this.configStore = configStore;
     this.skillProvider = skillProvider ?? null;
+    this.aiLogRepo = aiLogRepo ?? null;
     this.configureAudit();
   }
 
@@ -348,6 +352,21 @@ export class VoiceExecutor extends EventEmitter {
     const callId = typeof rawCallId === "string" && rawCallId.trim() ? rawCallId.trim() : "";
     const output = this.stringifyToolOutput(message);
 
+    if (this.aiLogRepo && callId && this.currentSession) {
+      const startTime = this.toolCallStartTimes.get(callId);
+      const durationMs = startTime !== undefined ? Date.now() - startTime : null;
+      this.toolCallStartTimes.delete(callId);
+      const isSuccess = typeof record.error !== "string";
+      this.aiLogRepo.updateToolCallStatus(
+        this.currentSession.conversationId,
+        callId,
+        isSuccess ? "success" : "error",
+        durationMs,
+        output,
+        isSuccess ? null : String(record.error),
+      );
+    }
+
     if (callId) {
       this.client.send({
         type: "conversation.item.create",
@@ -495,6 +514,22 @@ export class VoiceExecutor extends EventEmitter {
       const intent = this.extractFunctionIntent(message);
       if (intent) {
         this.emitOutput(intent);
+        if (this.aiLogRepo) {
+          const skill = typeof intent.skill === "string" ? intent.skill : null;
+          const callId = typeof intent.callId === "string" ? intent.callId : undefined;
+          if (skill) {
+            if (callId) { this.toolCallStartTimes.set(callId, Date.now()); }
+            this.aiLogRepo.insert({
+              conversation_id: conversationId,
+              event_kind: "tool_call",
+              model: omni.model,
+              status: "pending",
+              tool_name: skill,
+              tool_call_id: callId,
+              tool_arguments_json: intent.params !== undefined ? JSON.stringify(intent.params) : undefined,
+            });
+          }
+        }
         const transcriptCorrection = this.buildTranscriptCorrection(intent);
         if (transcriptCorrection) {
           this.emitOutput(transcriptCorrection);
@@ -512,6 +547,17 @@ export class VoiceExecutor extends EventEmitter {
         return;
       }
       this.emitOutput(output);
+
+      if (output.type === "token_usage" && this.aiLogRepo) {
+        this.aiLogRepo.insert({
+          conversation_id: conversationId,
+          event_kind: "completion",
+          model: omni.model,
+          status: "success",
+          metrics_json: JSON.stringify(output.usage ?? {}),
+          raw_event_json: JSON.stringify(message),
+        });
+      }
 
       if (output.type === "transcript_done" && typeof output.text === "string") {
         voiceHistoryService.addMessage(
@@ -747,6 +793,7 @@ export class VoiceExecutor extends EventEmitter {
     this.pendingChunks = 0;
     this.audioBuffer = [];
     this.pendingSkillUsageTokens = 0;
+    this.toolCallStartTimes.clear();
     this.emittedFunctionCallIds.clear();
 
     voiceAuditLogger.logSessionStop(sessionId, conversationId, durationMs);

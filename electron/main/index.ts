@@ -63,19 +63,22 @@ app.whenReady().then(async () => {
     setStorage(dbConnection)
     log.info('Database opened')
 
+    const aiLogRepo = new AiLogRepository(dbConnection)
     const projectService = new ProjectService(
       new ProjectRepository(dbConnection),
       tmuxAdapter,
       configStore,
-      new AiUsageRepository(dbConnection)
+      new AiUsageRepository(dbConnection),
+      fetch,
+      aiLogRepo,
     )
     const skillService = new SkillService(configStore.getPath())
-    const logService = new LogService(new AiLogRepository(dbConnection))
+    const logService = new LogService(aiLogRepo)
     const aiStatsService = new AiStatsService(new AiUsageRepository(dbConnection))
 
     const omniHistoryRepo = new OmniHistoryRepository(dbConnection)
     voiceHistoryService.setRepository(omniHistoryRepo)
-    voiceExecutor.configure(configStore, skillService)
+    voiceExecutor.configure(configStore, skillService, aiLogRepo)
     log.info('Voice services initialized')
 
     mainWindow = createMainWindow()
