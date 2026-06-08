@@ -1,6 +1,6 @@
 .DEFAULT_GOAL := build
 
-.PHONY: build dev app clean test typecheck e2e e2e-electron electron-dev electron-build electron-test electron-rebuild electron-desktop-e2e ensure-electron-abi
+.PHONY: build dev app clean test typecheck e2e e2e-electron electron-dev electron-build electron-compile electron-test electron-rebuild electron-desktop-e2e ensure-electron-abi
 
 # Electron configuration
 ELECTRON_OUT := out
@@ -48,9 +48,12 @@ ensure-electron-abi: node_modules
 electron-dev: node_modules web/dist/index.html ensure-electron-abi
 	node scripts/electron-dev.mjs
 
-# Build Electron app (main + preload + renderer)
-electron-build: node_modules web/dist/index.html ensure-electron-abi
+# Compile only (main + preload + renderer) — fast, no packaging
+electron-compile: node_modules web/dist/index.html ensure-electron-abi
 	npx electron-vite build
+
+# Full build: compile + package .app/.dmg
+electron-build: electron-compile
 	npx electron-builder --mac
 
 # Build and open the DMG installer (shows macOS install dialog)
