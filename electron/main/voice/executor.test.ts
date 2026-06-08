@@ -369,6 +369,31 @@ describe("executor.ts", () => {
       });
     });
 
+    it("should require confirmation for agent prompt execution skills", async () => {
+      executor.configure(mockConfigStore as never);
+      const output = vi.fn();
+      executor.on("output", output);
+
+      await executor.startSession();
+      const client = dashScopeClientMocks.instances[0]!;
+
+      client._emit("message", {
+        type: "response.function_call_arguments.done",
+        name: "run_codex_prompt",
+        call_id: "call-codex",
+        arguments: "{\"prompt\":\"fix the failing test\"}",
+      });
+
+      expect(output).toHaveBeenCalledWith({
+        type: "intent_received",
+        skill: "run_codex_prompt",
+        params: { prompt: "fix the failing test" },
+        confirmationRequired: true,
+        callId: "call-codex",
+        confirmationId: "random16hex",
+      });
+    });
+
     it("should include function call ids in intents and dedupe repeated events", async () => {
       executor.configure(mockConfigStore as never);
       const output = vi.fn();

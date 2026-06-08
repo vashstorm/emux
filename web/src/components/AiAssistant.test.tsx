@@ -1097,6 +1097,7 @@ describe("AiAssistant", () => {
         skill: "navigate_frontend",
         params: { route: "session", target_name: "local", session_name: "dev" },
         confirmationRequired: false,
+        callId: "call-navigate-session",
       })
     })
 
@@ -1105,6 +1106,17 @@ describe("AiAssistant", () => {
     })
     expect(client.listWindows).toHaveBeenCalledWith("local", "dev")
     expect(client.listPanes).toHaveBeenCalledWith("local", "dev", "@1")
+    expect(voiceClientMocks.send).toHaveBeenCalledWith({
+      type: "tool_result",
+      skill: "navigate_frontend",
+      callId: "call-navigate-session",
+      output: {
+        targetName: "local",
+        session: "dev",
+        window: "@1",
+        pane: "%1",
+      },
+    })
   })
 
   test("switches to a window by 1-based voice ordinal", async () => {
@@ -1334,6 +1346,108 @@ describe("AiAssistant", () => {
         },
       }),
     )
+  })
+
+  test("executes claude prompt in the current pane after confirmation", async () => {
+    renderWithStateSetup((ctx) => {
+      ctx.setConnections([{ name: "local", type: "local" }])
+      ctx.setSelectedTargetName("local")
+      ctx.setSelectedPane({ connectionName: "local", session: "dev", window: "@1", pane: "%1" })
+      ctx.setOmniStatus("idle")
+    })
+
+    fireEvent.change(screen.getByRole("textbox", { name: "Message AI Assistant" }), {
+      target: { value: "claude fix Bob's test" },
+    })
+    fireEvent.click(screen.getByRole("button", { name: "Send message" }))
+    voiceClientMocks.send.mockClear()
+
+    act(() => {
+      voiceClientMocks.onMessage?.({
+        type: "intent_received",
+        skill: "run_claude_prompt",
+        params: { prompt: "fix Bob's test\nnow" },
+        confirmationRequired: true,
+        confirmationId: "confirm-claude",
+        callId: "call-claude",
+      })
+    })
+
+    fireEvent.click(screen.getByRole("button", { name: "Confirm" }))
+
+    expect(voiceClientMocks.send).toHaveBeenCalledWith({
+      type: "confirm_action",
+      confirmationId: "confirm-claude",
+    })
+    await waitFor(() => {
+      expect(client.sendKeysToPane).toHaveBeenCalledWith(
+        "local",
+        "dev",
+        "@1",
+        "%1",
+        ["claude -p \"fix Bob's test now\"", "Enter"],
+      )
+    })
+    expect(voiceClientMocks.send).toHaveBeenCalledWith({
+      type: "tool_result",
+      skill: "run_claude_prompt",
+      callId: "call-claude",
+      output: {
+        targetName: "local",
+        session: "dev",
+        window: "@1",
+        pane: "%1",
+        agent: "claude",
+        command: "claude -p \"fix Bob's test now\"",
+      },
+    })
+  })
+
+  test("returns run_project command errors to Omni", async () => {
+    vi.mocked(client.sendKeysToPane).mockRejectedValueOnce(new Error("tmux failed"))
+
+    renderWithStateSetup((ctx) => {
+      ctx.setConnections([{ name: "local", type: "local" }])
+      ctx.setSelectedTargetName("local")
+      ctx.setSelectedPane({ connectionName: "local", session: "dev", window: "@1", pane: "%1" })
+      ctx.setOmniStatus("idle")
+    })
+
+    fireEvent.change(screen.getByRole("textbox", { name: "Message AI Assistant" }), {
+      target: { value: "run project" },
+    })
+    fireEvent.click(screen.getByRole("button", { name: "Send message" }))
+    voiceClientMocks.send.mockClear()
+
+    act(() => {
+      voiceClientMocks.onMessage?.({
+        type: "intent_received",
+        skill: "run_project",
+        params: {
+          target_name: "local",
+          session_name: "dev",
+          window_name: "editor",
+          pane_id: "%1",
+          project_path: "/tmp/app",
+          start_command: "bun dev",
+        },
+        confirmationRequired: false,
+        callId: "call-run-project",
+      })
+    })
+
+    await waitFor(() => {
+      expect(client.sendKeysToPane).toHaveBeenCalledWith("local", "dev", "@1", "%1", [
+        "cd \"/tmp/app\"",
+        "Enter",
+      ])
+    })
+    expect(voiceClientMocks.send).toHaveBeenCalledWith({
+      type: "tool_result",
+      skill: "run_project",
+      callId: "call-run-project",
+      error: "tmux failed",
+    })
   })
 
   test("executes list_sessions intent with the real sessions API and returns tool result", async () => {

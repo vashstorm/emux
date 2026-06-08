@@ -218,6 +218,7 @@ function createAudioPipeline(): AudioPipeline {
 }
 
 type VoiceIntentParams = Record<string, unknown>
+type VoiceToolResultPayload = { output?: unknown; error?: string }
 
 function stringParam(params: VoiceIntentParams, fields: string[]): string | null {
   for (const field of fields) {
@@ -393,6 +394,14 @@ function voiceErrorMessage(error: OmniClientError): string {
     return error.message
   }
   return error.message || "Connection failed"
+}
+
+function normalizeAgentPrompt(prompt: string): string {
+  return prompt.replace(/\s*\r?\n\s*/g, " ").trim()
+}
+
+function shellDoubleQuote(value: string): string {
+  return `"${value.replace(/(["\\$`])/g, "\\$1")}"`
 }
 
 function parseVoiceConfirmation(text: string): "confirm" | "cancel" | null {
@@ -884,7 +893,7 @@ export function AiAssistant() {
         const selectedWindow = findWindowByVoiceTarget(windows, windowQuery, windowOrdinal)
         if (!selectedWindow) {
           setSelectedPane({ connectionName: targetName, session: sessionName })
-          return
+          return { targetName, session: sessionName }
         }
 
         const panesResponse = await listPanes(targetName, sessionName, selectedWindow.ID)
@@ -892,17 +901,28 @@ export function AiAssistant() {
         setPanes(targetName, sessionName, selectedWindow.ID, panes)
 
         const selectedPaneInfo = findPane(panes, paneQuery)
-        setSelectedPane({
+        const nextSelection = {
           connectionName: targetName,
           session: sessionName,
           window: selectedWindow.ID,
           pane: selectedPaneInfo?.ID,
+        }
+        setSelectedPane({
+          ...nextSelection,
         })
+        return {
+          targetName,
+          session: sessionName,
+          window: selectedWindow.ID,
+          pane: selectedPaneInfo?.ID,
+        }
       } catch (error) {
+        const message = error instanceof Error ? error.message : "Failed to open workspace item"
         setError({
           code: "voice_navigation_failed",
-          message: error instanceof Error ? error.message : "Failed to open workspace item",
+          message,
         })
+        throw new Error(message)
       }
     },
     [
@@ -927,6 +947,7 @@ export function AiAssistant() {
           : findProject(await listProjects(), params)
         if (project) {
           setSelectedProject(project)
+          return { projectId: project.id, name: project.name, path: project.path }
         } else if (
           stringParam(params, [
             "project_name",
@@ -937,16 +958,16 @@ export function AiAssistant() {
             "sessionName",
           ]) !== null
         ) {
-          setError({
-            code: "voice_navigation_failed",
-            message: "Project not found",
-          })
+          throw new Error("Project not found")
         }
+        return { opened: false }
       } catch (error) {
+        const message = error instanceof Error ? error.message : "Failed to open project"
         setError({
           code: "voice_navigation_failed",
-          message: error instanceof Error ? error.message : "Failed to open project",
+          message,
         })
+        throw new Error(message)
       }
     },
     [setError, setSelectedProject],
@@ -1030,7 +1051,7 @@ export function AiAssistant() {
   )
 
   const sendToolResult = useCallback(
-    (skill: string, callId: string | undefined, result: { output?: unknown; error?: string }) => {
+    (skill: string, callId: string | undefined, result: VoiceToolResultPayload) => {
       wsRef.current?.send({
         type: "tool_result",
         skill,
@@ -1039,6 +1060,20 @@ export function AiAssistant() {
       })
     },
     [],
+  )
+
+  const reportIntentPromise = useCallback(
+    (skill: string, callId: string | undefined, promise: Promise<unknown>) => {
+      void promise
+        .then((output) => {
+          sendToolResult(skill, callId, { output })
+        })
+        .catch((error: unknown) => {
+          const message = error instanceof Error ? error.message : `Failed to execute ${skill}`
+          sendToolResult(skill, callId, { error: message })
+        })
+    },
+    [sendToolResult],
   )
 
   const executeSessionMutationIntent = useCallback(
@@ -1587,6 +1622,88 @@ export function AiAssistant() {
     ],
   )
 
+  const executeAgentPromptIntent = useCallback(
+    async (
+      skill: string,
+      params: VoiceIntentParams,
+      callId?: string,
+      resultSkill: string = skill,
+    ) => {
+      const agent = skill === "run_claude_prompt" ? "claude" : "codex"
+      const prompt = normalizeAgentPrompt(stringParam(params, ["prompt", "text", "message"]) ?? "")
+      if (!prompt) {
+        const message = "Prompt is required"
+        setError({ code: "voice_tool_failed", message })
+        sendToolResult(resultSkill, callId, { error: message })
+        return
+      }
+
+      const targetName = resolveIntentTargetName(params) ?? selectedPane?.connectionName ?? selectedTargetName
+      const sessionName = resolveIntentSessionName(params) ?? selectedPane?.session
+      if (!targetName || !sessionName) {
+        const message = "Target and session are required for agent prompt execution"
+        setError({ code: "voice_tool_failed", message })
+        sendToolResult(resultSkill, callId, { error: message })
+        return
+      }
+
+      try {
+        const explicitWindow = Boolean(resolveIntentWindowQuery(params))
+        const selectedMatches =
+          selectedPane?.connectionName === targetName && selectedPane.session === sessionName
+        let windowName = selectedMatches && selectedPane?.window && !explicitWindow
+          ? selectedPane.window
+          : null
+        if (!windowName) {
+          windowName = (await resolveIntentWindowTarget(targetName, sessionName, params)).window.ID
+        }
+
+        const paneQuery = resolveIntentPaneId(params)
+        let paneName = paneQuery ?? (
+          selectedMatches && selectedPane?.window === windowName ? selectedPane.pane : undefined
+        )
+        if (!paneName) {
+          const panesResponse = await listPanes(targetName, sessionName, windowName)
+          paneName = findPane(panesResponse.data ?? [], null)?.ID
+        }
+        if (!paneName) {
+          throw new Error("Pane not found")
+        }
+
+        const promptArg = shellDoubleQuote(prompt)
+        const command = agent === "claude"
+          ? `claude -p ${promptArg}`
+          : `codex exec ${promptArg}`
+        await sendKeysToPane(targetName, sessionName, windowName, paneName, [command, "Enter"])
+        sendToolResult(resultSkill, callId, {
+          output: {
+            targetName,
+            session: sessionName,
+            window: windowName,
+            pane: paneName,
+            agent,
+            command,
+          },
+        })
+      } catch (error) {
+        const message = error instanceof Error ? error.message : `Failed to execute ${skill}`
+        setError({ code: "voice_tool_failed", message })
+        sendToolResult(resultSkill, callId, { error: message })
+      }
+    },
+    [
+      resolveIntentTargetName,
+      resolveIntentSessionName,
+      resolveIntentWindowQuery,
+      resolveIntentWindowTarget,
+      resolveIntentPaneId,
+      selectedPane,
+      selectedTargetName,
+      sendToolResult,
+      setError,
+    ],
+  )
+
   const executeProjectMutationIntent = useCallback(
     async (
       skill: string,
@@ -1796,6 +1913,58 @@ export function AiAssistant() {
     [resolveIntentTargetName, resolveIntentSessionName, sendToolResult, setError],
   )
 
+  const executeRunProjectIntent = useCallback(
+    async (params: VoiceIntentParams, callId?: string) => {
+      const targetName = resolveIntentTargetName(params)
+      const sessionName = resolveIntentSessionName(params)
+      const paneName = resolveIntentPaneId(params)
+      const projectPath = stringParam(params, ["project_path", "projectPath"])
+      const startCommand = stringParam(params, ["start_command", "startCommand"])
+
+      if (!targetName || !sessionName || !paneName || !projectPath || !startCommand) {
+        const message = "Target, session, pane, project path, and start command are required to run a project"
+        setError({ code: "voice_tool_failed", message })
+        sendToolResult("run_project", callId, { error: message })
+        return
+      }
+
+      try {
+        const { window: resolvedWindow } = await resolveIntentWindowTarget(
+          targetName,
+          sessionName,
+          params,
+        )
+        const windowName = resolvedWindow.ID
+        const cdCommand = `cd "${projectPath}"`
+        await sendKeysToPane(targetName, sessionName, windowName, paneName, [cdCommand, "Enter"])
+        await new Promise((resolve) => setTimeout(resolve, 500))
+        await sendKeysToPane(targetName, sessionName, windowName, paneName, [startCommand, "Enter"])
+        sendToolResult("run_project", callId, {
+          output: {
+            targetName,
+            session: sessionName,
+            window: windowName,
+            pane: paneName,
+            projectPath,
+            commands: [cdCommand, startCommand],
+          },
+        })
+      } catch (error) {
+        const message = error instanceof Error ? error.message : "Failed to run project"
+        setError({ code: "voice_tool_failed", message })
+        sendToolResult("run_project", callId, { error: message })
+      }
+    },
+    [
+      resolveIntentTargetName,
+      resolveIntentSessionName,
+      resolveIntentPaneId,
+      resolveIntentWindowTarget,
+      sendToolResult,
+      setError,
+    ],
+  )
+
   const handleFrontendIntent = useCallback(
     (skill: string, params: VoiceIntentParams, callId?: string, confirmationRequired = false) => {
       if (skill === "new_chat") {
@@ -1834,13 +2003,13 @@ export function AiAssistant() {
 
       if (skill === "focus_pane") {
         emitSidebarNavigation("session")
-        void openWorkspaceTarget(params)
+        reportIntentPromise(skill, callId, openWorkspaceTarget(params))
         return
       }
 
       if (skill === "switch_window") {
         emitSidebarNavigation("session")
-        void openWorkspaceTarget(params)
+        reportIntentPromise(skill, callId, openWorkspaceTarget(params))
         return
       }
 
@@ -1857,6 +2026,12 @@ export function AiAssistant() {
       ) {
         emitSidebarNavigation("session")
         void executePaneMutationIntent(skill, params, callId)
+        return
+      }
+
+      if (!confirmationRequired && (skill === "run_claude_prompt" || skill === "run_codex_prompt")) {
+        emitSidebarNavigation("session")
+        void executeAgentPromptIntent(skill, params, callId)
         return
       }
 
@@ -1879,32 +2054,7 @@ export function AiAssistant() {
 
       if (!confirmationRequired && skill === "run_project") {
         emitSidebarNavigation("session")
-        const targetName = resolveIntentTargetName(params)
-        const sessionName = resolveIntentSessionName(params)
-        const windowName = resolveIntentWindowQuery(params)
-        const paneName = resolveIntentPaneId(params)
-        const projectPath = stringParam(params, ["project_path", "projectPath"])
-        const startCommand = stringParam(params, ["start_command", "startCommand"])
-        if (targetName && sessionName && windowName && paneName && projectPath && startCommand) {
-          void executePaneMutationIntent("send_to_pane", {
-            target_name: targetName,
-            session_name: sessionName,
-            window_name: windowName,
-            pane_index: paneName,
-            text: `cd "${projectPath}"`,
-            append_enter: true,
-          }, callId)
-          setTimeout(() => {
-            void executePaneMutationIntent("send_to_pane", {
-              target_name: targetName,
-              session_name: sessionName,
-              window_name: windowName,
-              pane_index: paneName,
-              text: startCommand,
-              append_enter: true,
-            }, callId)
-          }, 500)
-        }
+        void executeRunProjectIntent(params, callId)
         return
       }
 
@@ -1939,11 +2089,13 @@ export function AiAssistant() {
       if (route === "settings") {
         setShowSettingsPanel(true)
         window.history.pushState(null, "", `${window.location.pathname}?view=settings`)
+        sendToolResult(skill, callId, { output: { route } })
         return
       }
 
       if (route === "connections") {
         setShowNewConnectionForm(true)
+        sendToolResult(skill, callId, { output: { route } })
         return
       }
 
@@ -1953,24 +2105,28 @@ export function AiAssistant() {
         setSelectedProject(null)
         setSelectedPane(null)
         window.history.replaceState(null, "", window.location.pathname)
+        sendToolResult(skill, callId, { output: { route } })
         return
       }
 
       if (route === "projects" || route === "project") {
         emitSidebarNavigation("projects")
-        void openProjectTarget(params)
+        reportIntentPromise(skill, callId, openProjectTarget(params))
         return
       }
 
       if (route === "session" || route === "window" || route === "pane") {
         emitSidebarNavigation("session")
         if (resolveIntentSessionName(params)) {
-          void openWorkspaceTarget(params)
+          reportIntentPromise(skill, callId, openWorkspaceTarget(params))
+        } else {
+          sendToolResult(skill, callId, { output: { route } })
         }
         return
       }
 
       emitSidebarNavigation(route)
+      sendToolResult(skill, callId, { output: { route } })
     },
     [
       handleNewChat,
@@ -1979,15 +2135,18 @@ export function AiAssistant() {
       executeSessionMutationIntent,
       executeWindowMutationIntent,
       executePaneMutationIntent,
+      executeAgentPromptIntent,
       executeProjectMutationIntent,
       executeConfigIntent,
       executeAnalysisIntent,
+      executeRunProjectIntent,
       resolveIntentTargetName,
       resolveIntentSessionName,
       resolveIntentWindowQuery,
       resolveIntentPaneId,
       openProjectTarget,
       openWorkspaceTarget,
+      reportIntentPromise,
       sendSessionContext,
       sendToolResult,
       setSelectedPane,

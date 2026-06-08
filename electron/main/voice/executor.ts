@@ -48,6 +48,8 @@ const DESTRUCTIVE_SKILLS = new Set([
   "delete_session",
   "delete_window",
   "kill_pane",
+  "run_claude_prompt",
+  "run_codex_prompt",
   "send_to_pane",
 ]);
 
