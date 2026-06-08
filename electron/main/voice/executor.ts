@@ -232,50 +232,6 @@ export class VoiceExecutor extends EventEmitter {
     }
   }
 
-  private formatIntentParamValue(value: unknown): string {
-    if (typeof value === "string") return value.trim();
-    if (typeof value === "number" || typeof value === "boolean") return String(value);
-    if (Array.isArray(value)) {
-      return value
-        .map((item) => this.formatIntentParamValue(item))
-        .filter(Boolean)
-        .join(", ");
-    }
-    if (value && typeof value === "object") {
-      return JSON.stringify(value);
-    }
-    return "";
-  }
-
-  private buildTranscriptCorrection(intent: Record<string, unknown>): Record<string, unknown> | null {
-    const skill = typeof intent.skill === "string" ? intent.skill.trim() : "";
-    const rawParams = intent.params;
-    const params =
-      rawParams && typeof rawParams === "object" && !Array.isArray(rawParams)
-        ? (rawParams as Record<string, unknown>)
-        : {};
-    if (!skill) return null;
-
-    const readableSkill = skill.replace(/_/g, " ");
-    const paramSummary = Object.entries(params)
-      .map(([key, value]) => {
-        const formatted = this.formatIntentParamValue(value);
-        return formatted ? `${key.replace(/_/g, " ")}: ${formatted}` : "";
-      })
-      .filter(Boolean)
-      .slice(0, 8);
-
-    const text = paramSummary.length > 0
-      ? `${readableSkill} (${paramSummary.join(", ")})`
-      : readableSkill;
-
-    return {
-      type: "transcript_corrected",
-      text,
-      source: "intent",
-    };
-  }
-
   private buildFunctionIntent(
     skill: string,
     rawArguments: unknown,
@@ -530,16 +486,6 @@ export class VoiceExecutor extends EventEmitter {
               tool_call_id: callId,
               tool_arguments_json: intent.params !== undefined ? JSON.stringify(intent.params) : undefined,
             });
-          }
-        }
-        const transcriptCorrection = this.buildTranscriptCorrection(intent);
-        if (transcriptCorrection) {
-          this.emitOutput(transcriptCorrection);
-          if (this.currentSession?.conversationId && typeof transcriptCorrection.text === "string") {
-            voiceHistoryService.correctLatestTranscript(
-              this.currentSession.conversationId,
-              transcriptCorrection.text
-            );
           }
         }
       }

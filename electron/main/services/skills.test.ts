@@ -18,6 +18,8 @@ describe("SkillService", () => {
   let tempDir: string
   const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../..")
   const expectedBuiltInSkillIds = [
+    "run_claude_prompt",
+    "run_codex_prompt",
     "list_ai_logs",
     "clear_ai_logs",
     "analyze_session",
@@ -278,7 +280,7 @@ Read the focused pane.
 
       expect(skills.map((skill) => skill.id)).toEqual(expectedBuiltInSkillIds)
       expect(new Set(skills.map((skill) => skill.id)).size).toBe(skills.length)
-      expect(skills).toHaveLength(42)
+      expect(skills).toHaveLength(44)
 
       for (const skill of skills) {
         expect(skill.id).toMatch(/^[a-z][a-z0-9_]*$/)

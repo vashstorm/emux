@@ -362,11 +362,9 @@ describe("executor.ts", () => {
         confirmationRequired: true,
         confirmationId: "random16hex",
       });
-      expect(output).toHaveBeenCalledWith({
-        type: "transcript_corrected",
-        text: "delete session (target name: local, session: old)",
-        source: "intent",
-      });
+      expect(output).not.toHaveBeenCalledWith(
+        expect.objectContaining({ type: "transcript_corrected" }),
+      );
     });
 
     it("should require confirmation for agent prompt execution skills", async () => {
@@ -422,7 +420,7 @@ describe("executor.ts", () => {
         },
       });
 
-      expect(output).toHaveBeenCalledTimes(2);
+      expect(output).toHaveBeenCalledTimes(1);
       expect(output).toHaveBeenCalledWith({
         type: "intent_received",
         skill: "list_sessions",
@@ -430,11 +428,9 @@ describe("executor.ts", () => {
         confirmationRequired: false,
         callId: "call-1",
       });
-      expect(output).toHaveBeenCalledWith({
-        type: "transcript_corrected",
-        text: "list sessions (target name: local)",
-        source: "intent",
-      });
+      expect(output).not.toHaveBeenCalledWith(
+        expect.objectContaining({ type: "transcript_corrected" }),
+      );
     });
 
     it("should send tool results back as function call output and request a response", async () => {
