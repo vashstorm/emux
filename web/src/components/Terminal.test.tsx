@@ -462,4 +462,80 @@ describe("Terminal", () => {
     expect(TerminalWebSocket).toHaveBeenCalledTimes(1)
     expect(mockClose).not.toHaveBeenCalled()
   })
+
+  // Regression guards for unmount cleanup - TDD RED phase
+  test("disposes xterm terminal exactly once on unmount", async () => {
+    const { unmount } = render(<Terminal selectedPane={mockSelectedPane} />)
+
+    // Wait for xterm to be created
+    await waitFor(() => {
+      expect(vi.mocked(XTerm).mock.calls.length).toBeGreaterThan(0)
+    })
+
+    // Record dispose count before unmount
+    const disposeCountBeforeUnmount = mockXTermDispose.mock.calls.length
+
+    unmount()
+
+    // dispose() should be called exactly once during cleanup
+    expect(mockXTermDispose).toHaveBeenCalledTimes(disposeCountBeforeUnmount + 1)
+  })
+
+  test("closes WebSocket client exactly once on unmount", async () => {
+    const { unmount } = render(<Terminal selectedPane={mockSelectedPane} />)
+
+    await waitFor(() => {
+      expect(mockConnect).toHaveBeenCalled()
+    })
+
+    // Record close count before unmount
+    const closeCountBeforeUnmount = mockClose.mock.calls.length
+
+    unmount()
+
+    // close() should be called exactly once during cleanup
+    expect(mockClose).toHaveBeenCalledTimes(closeCountBeforeUnmount + 1)
+  })
+
+  test("rapid mount/unmount cycles do not leak terminal or client instances", async () => {
+    const CYCLES = 30
+
+    // Baseline call counts before stress test
+    const baselineDisposeCalls = mockXTermDispose.mock.calls.length
+    const baselineCloseCalls = mockClose.mock.calls.length
+    const baselineXTermInstances = vi.mocked(XTerm).mock.results.length
+    const baselineWebSocketInstances = vi.mocked(TerminalWebSocket).mock.results.length
+
+    // Rapid mount/unmount cycles
+    for (let i = 0; i < CYCLES; i++) {
+      const { unmount } = render(<Terminal selectedPane={mockSelectedPane} />)
+
+      // Wait for initialization (async xterm load)
+      await waitFor(() => {
+        expect(vi.mocked(XTerm).mock.calls.length).toBe(i + baselineXTermInstances + 1)
+      })
+
+      unmount()
+
+      // Give React time to process cleanup
+      await waitFor(() => {
+        expect(mockXTermDispose.mock.calls.length).toBe(i + baselineDisposeCalls + 1)
+      })
+    }
+
+    // After all cycles, verify cleanup was called for each cycle
+    const totalDisposeCalls = mockXTermDispose.mock.calls.length - baselineDisposeCalls
+    const totalCloseCalls = mockClose.mock.calls.length - baselineCloseCalls
+
+    // Each cycle should trigger exactly one dispose and one close
+    expect(totalDisposeCalls).toBe(CYCLES)
+    expect(totalCloseCalls).toBe(CYCLES)
+
+    // Verify no extra instances were created beyond expected (each cycle = 1 Terminal + 1 WebSocket)
+    const finalXTermInstances = vi.mocked(XTerm).mock.results.length - baselineXTermInstances
+    const finalWebSocketInstances = vi.mocked(TerminalWebSocket).mock.results.length - baselineWebSocketInstances
+
+    expect(finalXTermInstances).toBe(CYCLES)
+    expect(finalWebSocketInstances).toBe(CYCLES)
+  })
 })

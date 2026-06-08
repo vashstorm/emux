@@ -581,9 +581,16 @@ export class VoiceExecutor extends EventEmitter {
       if (sessionId && conversationId) {
         voiceAuditLogger.logSessionError(sessionId, conversationId, error.message);
       }
-      this.client?.close();
-      this.client = null;
+      if (this.client) {
+        this.client.removeAllListeners();
+        this.client.close();
+        this.client = null;
+      }
       this.pendingSkillUsageTokens = 0;
+      this.emittedFunctionCallIds.clear();
+      this.toolCallStartTimes.clear();
+      this.audioBuffer = [];
+      this.pendingChunks = 0;
       throw err;
     }
 
@@ -731,7 +738,21 @@ export class VoiceExecutor extends EventEmitter {
   }
 
   async stopSession(): Promise<void> {
+    if (!this.currentSession && !this.client) {
+      return;
+    }
+
     if (!this.currentSession) {
+      if (this.client) {
+        this.client.removeAllListeners();
+        this.client.close();
+        this.client = null;
+      }
+      this.pendingChunks = 0;
+      this.audioBuffer = [];
+      this.pendingSkillUsageTokens = 0;
+      this.toolCallStartTimes.clear();
+      this.emittedFunctionCallIds.clear();
       return;
     }
 
@@ -740,6 +761,7 @@ export class VoiceExecutor extends EventEmitter {
     const durationMs = Date.now() - this.currentSession.startTime;
 
     if (this.client) {
+      this.client.removeAllListeners();
       this.client.close();
       this.client = null;
     }

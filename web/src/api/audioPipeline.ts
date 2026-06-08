@@ -3,6 +3,10 @@
  * All WebAudio APIs are behind mockable interfaces for testability.
  */
 
+// Cap playback queue to prevent memory accumulation from background audio chunks.
+// Dropping oldest preserves live-audio freshness.
+const MAX_AUDIO_QUEUE_SIZE = 50
+
 export interface AudioDevices {
   getUserMedia: (constraints: MediaStreamConstraints) => Promise<MediaStream>
   createAudioContext: () => AudioContext
@@ -125,6 +129,11 @@ export class AudioPipeline {
   enqueuePlayback(pcm16Base64: string, sampleRate: number): void {
     const int16 = this.base64ToInt16Array(pcm16Base64)
     const float32 = this.pcm16ToFloat(int16)
+
+    // Drop oldest if queue exceeds cap to keep live audio current
+    if (this.playbackQueue.length >= MAX_AUDIO_QUEUE_SIZE) {
+      this.playbackQueue.shift()
+    }
     this.playbackQueue.push(float32)
 
     if (!this.isPlaying) {

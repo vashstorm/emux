@@ -7,14 +7,17 @@ import { initializeAppState, setConfigStore, setTmuxAdapter, setStorage, getAppS
 import {
   setupGracefulShutdown,
   registerCleanupHandler,
+  addTimerHandle,
   closeAllTerminalSessions,
   closeDatabase,
+  cleanupTimers,
   shouldQuitWhenAllWindowsClosed,
 } from './lifecycle.js'
 import { loadConfig } from './config/store.js'
 import { TmuxAdapter } from './tmux/adapter.js'
 import { openDatabase } from './storage/db.js'
 import { runMigrations } from './storage/migrations.js'
+import { startPeriodicCleanup } from './storage/cleanup.js'
 import { ProjectRepository } from './storage/projects.js'
 import { AiLogRepository } from './storage/ai-logs.js'
 import { AiUsageRepository } from './storage/ai-usage.js'
@@ -63,6 +66,10 @@ app.whenReady().then(async () => {
     setStorage(dbConnection)
     log.info('Database opened')
 
+    const cleanupHandle = startPeriodicCleanup(dbConnection)
+    addTimerHandle(cleanupHandle)
+    log.info('Periodic cleanup started')
+
     const aiLogRepo = new AiLogRepository(dbConnection)
     const projectService = new ProjectService(
       new ProjectRepository(dbConnection),
@@ -96,6 +103,9 @@ app.whenReady().then(async () => {
 
     registerCleanupHandler(closeDatabase)
     log.info('Database cleanup handler registered')
+
+    registerCleanupHandler(cleanupTimers)
+    log.info('Timer cleanup handler registered')
 
     mainWindow.on('closed', () => {
       mainWindow = null

@@ -10,6 +10,7 @@ import type { TerminalServerMessage } from '../../shared/ipc.js';
 
 let sessionManager: SessionManager | null = null;
 let mainWindowRef: BrowserWindow | null = null;
+const outputHandlers = new Map<string, (message: TerminalServerMessage) => void>();
 
 export function initTerminalIpc(mainWindow: BrowserWindow, tmuxPath?: string): void {
   mainWindowRef = mainWindow;
@@ -58,6 +59,7 @@ export function setupTerminalIpcHandlers(): void {
 
   ipcMain.handle('terminal:close', async (event, payload) => {
     validateSender(event);
+    removeOutputListener(payload.sessionId);
     await sessionManager!.detach(payload.sessionId);
     return ipcResultOk(undefined);
   });
@@ -78,21 +80,37 @@ function setupOutputListener(sessionId: string): void {
   const emitter = sessionManager.getOutputEmitter(sessionId);
   if (!emitter) return;
 
+  removeOutputListener(sessionId);
+
   const handler = (message: TerminalServerMessage) => {
     if (message.type === 'close') {
       emitter.off('message', handler);
+      outputHandlers.delete(sessionId);
     }
     if (mainWindowRef && !mainWindowRef.isDestroyed()) {
       mainWindowRef.webContents.send('terminal:output', { ...message, sessionId });
     }
   };
 
+  outputHandlers.set(sessionId, handler);
   emitter.on('message', handler);
   sessionManager.flushPendingOutput(sessionId);
 }
 
+function removeOutputListener(sessionId: string): void {
+  if (!sessionManager) return;
+  const emitter = sessionManager.getOutputEmitter(sessionId);
+  if (!emitter) return;
+  const handler = outputHandlers.get(sessionId);
+  if (handler) {
+    emitter.off('message', handler);
+    outputHandlers.delete(sessionId);
+  }
+}
+
 export async function shutdownTerminalSessions(): Promise<void> {
   if (sessionManager) {
+    outputHandlers.clear();
     await sessionManager.shutdown();
     sessionManager = null;
   }

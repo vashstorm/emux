@@ -236,4 +236,33 @@ describe("client.ts", () => {
       expect(config.model).toBe("qwen3.5-omni-flash-realtime");
     });
   });
+
+  describe("listener cleanup", () => {
+    it("should clear messageQueue on close", async () => {
+      const { DashScopeClient } = await import("./client.js");
+      const client = new DashScopeClient();
+
+      (client as unknown as { messageQueue: unknown[] }).messageQueue.push({ type: "test" });
+
+      client.close();
+
+      expect((client as unknown as { messageQueue: unknown[] }).messageQueue.length).toBe(0);
+    });
+
+    it("should have zero EventEmitter listeners after close", async () => {
+      const { DashScopeClient } = await import("./client.js");
+      const client = new DashScopeClient();
+
+      client.on("test", vi.fn());
+      client.on("another", vi.fn());
+
+      expect(client.listenerCount("test")).toBe(1);
+      expect(client.listenerCount("another")).toBe(1);
+
+      client.close();
+
+      expect(client.listenerCount("test")).toBe(0);
+      expect(client.listenerCount("another")).toBe(0);
+    });
+  });
 });

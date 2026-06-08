@@ -297,6 +297,7 @@ export const Terminal = memo(function Terminal({ selectedPane, windowTheme, sour
         const fontSet = document.fonts
         if (fontSet) {
           void fontSet.ready.then(() => {
+            if (cancelled) return
             scheduleDeferredFit()
           })
         }
@@ -309,16 +310,16 @@ export const Terminal = memo(function Terminal({ selectedPane, windowTheme, sour
 
     return () => {
       cancelled = true
-      suppressNextCloseRef.current = true
+      clearDeferredFits()
       resizeObserverRef.current?.disconnect()
       window.removeEventListener("resize", scheduleDeferredFit)
-      clearDeferredFits()
-      resizeObserverRef.current = null
+      suppressNextCloseRef.current = true
       terminalRef.current?.dispose()
+      wsRef.current?.close()
+      resizeObserverRef.current = null
       terminalRef.current = null
       fitAddonRef.current = null
       lastSentSizeRef.current = null
-      wsRef.current?.close()
       wsRef.current = null
     }
   }, [

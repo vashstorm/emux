@@ -32,6 +32,7 @@ const createMockDashScopeClient = () => {
     sendText: vi.fn(),
     createResponse: vi.fn(),
     close: vi.fn(),
+    removeAllListeners: vi.fn(),
     on: vi.fn((event: string, callback: (...args: unknown[]) => void) => {
       handlers.set(event, [...(handlers.get(event) ?? []), callback]);
       return undefined;
@@ -505,6 +506,33 @@ describe("executor.ts", () => {
       const config = executor.getConfig();
       expect(config).not.toBeNull();
       expect(typeof config!.dashscopeApiKeyConfigured).toBe("boolean");
+    });
+  });
+
+  describe("listener cleanup", () => {
+    it("should clear client reference after stopSession", async () => {
+      executor.configure(mockConfigStore as never);
+      await executor.startSession();
+
+      const clientBeforeStop = (executor as unknown as { client: unknown }).client;
+      expect(clientBeforeStop).not.toBeNull();
+
+      await executor.stopSession();
+
+      const clientAfterStop = (executor as unknown as { client: unknown }).client;
+      expect(clientAfterStop).toBeNull();
+    });
+
+    it("should have zero listener count on executor after stopSession", async () => {
+      executor.configure(mockConfigStore as never);
+      executor.on("output", vi.fn());
+      executor.on("error", vi.fn());
+
+      await executor.startSession();
+      await executor.stopSession();
+
+      expect(executor.listenerCount("output")).toBe(0);
+      expect(executor.listenerCount("error")).toBe(0);
     });
   });
 });

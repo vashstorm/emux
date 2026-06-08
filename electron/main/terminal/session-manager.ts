@@ -198,7 +198,8 @@ export class SessionManager {
       return;
     }
 
-    const { session, outputEmitter } = activeSession;
+    const { session, outputEmitter, pendingMessages } = activeSession;
+    pendingMessages.length = 0;
     await session.close();
     await session.waitClosed();
     await this.cleanupTerminalGroup(session.getTempSession());
@@ -206,26 +207,38 @@ export class SessionManager {
     this.sessions.delete(sessionId);
   }
 
+  private shuttingDown = false;
+
   async shutdown(): Promise<void> {
-    const allSessions = Array.from(this.sessions.values()).map(
-      ({ session }) => session
-    );
-
-    for (const session of allSessions) {
-      await session.close();
+    if (this.shuttingDown) {
+      return;
     }
+    this.shuttingDown = true;
 
-    for (const session of allSessions) {
-      await session.waitClosed();
+    try {
+      const allSessions = Array.from(this.sessions.values()).map(
+        ({ session }) => session
+      );
+
+      for (const session of allSessions) {
+        await session.close();
+      }
+
+      for (const session of allSessions) {
+        await session.waitClosed();
+      }
+
+      await new Promise((resolve) => setTimeout(resolve, TERMINAL_CLOSE_GRACE_MS));
+
+      for (const { session, outputEmitter, pendingMessages } of Array.from(this.sessions.values())) {
+        pendingMessages.length = 0;
+        await this.cleanupTerminalGroup(session.getTempSession());
+        outputEmitter.removeAllListeners();
+      }
+      this.sessions.clear();
+    } finally {
+      this.shuttingDown = false;
     }
-
-    await new Promise((resolve) => setTimeout(resolve, TERMINAL_CLOSE_GRACE_MS));
-
-    for (const { session, outputEmitter } of Array.from(this.sessions.values())) {
-      await this.cleanupTerminalGroup(session.getTempSession());
-      outputEmitter.removeAllListeners();
-    }
-    this.sessions.clear();
   }
 
   listActive(): SessionInfo[] {

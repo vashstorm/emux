@@ -1,6 +1,8 @@
 import { describe, test, expect, vi, beforeEach } from "vitest"
 import { AudioPipeline } from "./audioPipeline.js"
 
+const MAX_AUDIO_QUEUE_SIZE = 50
+
 function mockAudioContext() {
   const ctx = {
     resume: vi.fn().mockResolvedValue(undefined),
@@ -217,5 +219,26 @@ describe("AudioPipeline", () => {
     // Setting volume while gain node exists
     pipeline.setVolume(0.7)
     expect(pipeline.getVolume()).toBe(0.7)
+  })
+
+  test("playbackQueue should not exceed MAX_AUDIO_QUEUE_SIZE after burst enqueue", () => {
+    const devices = {
+      getUserMedia: vi.fn(),
+      createAudioContext: vi.fn().mockReturnValue(mockCtx),
+    }
+    const pipeline = new AudioPipeline({
+      sampleRateInput: 16000,
+      sampleRateOutput: 24000,
+      devices,
+    })
+
+    const base64 = btoa(String.fromCharCode(0, 0, 0, 0))
+
+    for (let i = 0; i < MAX_AUDIO_QUEUE_SIZE + 20; i++) {
+      pipeline.enqueuePlayback(base64, 24000)
+    }
+
+    const queueLength = (pipeline as unknown as { playbackQueue: Float32Array[] }).playbackQueue.length
+    expect(queueLength).toBeLessThanOrEqual(MAX_AUDIO_QUEUE_SIZE)
   })
 })

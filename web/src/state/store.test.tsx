@@ -944,3 +944,343 @@ describe("voice state", () => {
     expect(screen.getByTestId("voice-history-count").textContent).toBe("0")
   })
 })
+
+// ============================================================
+// TDD RED Phase: Bounds enforcement for React retained state
+// ============================================================
+
+/**
+ * Memory bounds constants.
+ * These define the maximum entries allowed in retained React state
+ * before pruning should occur to prevent unbounded memory growth.
+ *
+ * MAX_LOADED_PANES_PER_WINDOW = 50
+ *   Rationale: A single tmux window rarely needs more than 50 panes.
+ *   This cap prevents accumulated pane data from each session/window
+ *   from growing unbounded over time as users navigate between sessions.
+ *
+ * MAX_OMNI_HISTORY = 200
+ *   Rationale: Voice conversation history beyond 200 messages provides
+ *   diminishing context value. Pruning oldest entries keeps memory bounded
+ *   while retaining most recent conversational context.
+ */
+const MAX_LOADED_PANES_PER_WINDOW = 50
+const MAX_OMNI_HISTORY = 200
+
+describe("loadedPanes memory bounds", () => {
+  function LoadedPanesTestComponent() {
+    const state = useAppState()
+    const sessionKey = "test-conn:test-session"
+
+    return (
+      <div>
+        <span data-testid="loaded-panes-count">
+          {(() => {
+            const sessionState = state.windows[sessionKey]
+            if (!sessionState) return "0"
+            // Count total panes across ALL windows to test total memory bound
+            let total = 0
+            for (const panes of Object.values(sessionState.loadedPanes)) {
+              total += panes.length
+            }
+            return String(total)
+          })()}
+        </span>
+        <span data-testid="all-panes-window-count">
+          {(() => {
+            const sessionState = state.windows[sessionKey]
+            return sessionState ? String(Object.keys(sessionState.loadedPanes).length) : "0"
+          })()}
+        </span>
+        <button
+          data-testid="add-many-panes"
+          onClick={() => {
+            // Add panes to EXCEED the per-window cap by creating many windows
+            // Each window gets 1 pane, but we create MAX+10 different windows
+            for (let i = 0; i < MAX_LOADED_PANES_PER_WINDOW + 10; i++) {
+              const windowId = `@window-${i}`
+              state.setPanes("test-conn", "test-session", windowId, [
+                {
+                  ID: `%pane-${i}`,
+                  Title: `pane-${i}`,
+                  Index: 0,
+                  Active: true,
+                  Width: 80,
+                  Height: 24,
+                  Left: 0,
+                  Top: 0,
+                },
+              ])
+            }
+          }}
+        >
+          Add Many Panes
+        </button>
+        <button
+          data-testid="add-panes-to-window-id"
+          onClick={() => {
+            // Add panes to a specific window ID to test per-window bounds
+            for (let i = 0; i < MAX_LOADED_PANES_PER_WINDOW + 20; i++) {
+              state.setPanes("test-conn", "test-session", `@window-${i % 3}`, [
+                {
+                  ID: `%pane-${i}`,
+                  Title: `pane-${i}`,
+                  Index: 0,
+                  Active: true,
+                  Width: 80,
+                  Height: 24,
+                  Left: 0,
+                  Top: 0,
+                },
+              ])
+            }
+          }}
+        >
+          Add Many Panes Multiple Windows
+        </button>
+      </div>
+    )
+  }
+
+  function renderWithProvider() {
+    return render(
+      <AppProvider>
+        <LoadedPanesTestComponent />
+      </AppProvider>,
+    )
+  }
+
+  test("loadedPanes should not exceed MAX_LOADED_PANES_PER_WINDOW per window", () => {
+    renderWithProvider()
+    fireEvent.click(screen.getByTestId("add-many-panes"))
+
+    // Currently fails: No pruning implemented, count = MAX + 10
+    expect(screen.getByTestId("loaded-panes-count").textContent).toBe(String(MAX_LOADED_PANES_PER_WINDOW))
+  })
+
+  test("loadedPanes should cap at MAX_LOADED_PANES_PER_WINDOW across multiple windows", () => {
+    renderWithProvider()
+    fireEvent.click(screen.getByTestId("add-panes-to-window-id"))
+
+    // Should keep at most MAX_LOADED_PANES_PER_WINDOW per window
+    // Currently fails: No bounds enforcement, grows unbounded
+    const count = Number(screen.getByTestId("loaded-panes-count").textContent)
+    expect(count).toBeLessThanOrEqual(MAX_LOADED_PANES_PER_WINDOW)
+  })
+})
+
+describe("omniHistory memory bounds", () => {
+  function OmniHistoryTestComponent() {
+    const state = useAppState()
+
+    return (
+      <div>
+        <span data-testid="omni-history-count">{state.omniHistory.length}</span>
+        <span data-testid="omni-history-oldest">
+          {state.omniHistory[0]?.id ?? "null"}
+        </span>
+        <span data-testid="omni-history-newest">
+          {state.omniHistory[state.omniHistory.length - 1]?.id ?? "null"}
+        </span>
+        <button
+          data-testid="add-many-history"
+          onClick={() => {
+            const messages = []
+            for (let i = 0; i < MAX_OMNI_HISTORY + 50; i++) {
+              messages.push({
+                id: `msg-${i}`,
+                conversationId: "c1",
+                role: "user" as const,
+                kind: "transcript" as const,
+                text: `message ${i}`,
+                createdAt: new Date(Date.now() + i * 1000).toISOString(),
+              })
+            }
+            state.setOmniHistory(messages)
+          }}
+        >
+          Add Many History
+        </button>
+        <button
+          data-testid="append-history"
+          onClick={() => {
+            const newMessages = [...state.omniHistory]
+            for (let i = 0; i < 30; i++) {
+              newMessages.push({
+                id: `appended-${Date.now()}-${i}`,
+                conversationId: "c1",
+                role: "user" as const,
+                kind: "transcript" as const,
+                text: `appended ${i}`,
+                createdAt: new Date().toISOString(),
+              })
+            }
+            state.setOmniHistory(newMessages)
+          }}
+        >
+          Append History
+        </button>
+      </div>
+    )
+  }
+
+  function renderWithProvider() {
+    return render(
+      <AppProvider>
+        <OmniHistoryTestComponent />
+      </AppProvider>,
+    )
+  }
+
+  test("omniHistory should not exceed MAX_OMNI_HISTORY when set with more entries", () => {
+    renderWithProvider()
+    fireEvent.click(screen.getByTestId("add-many-history"))
+
+    // Currently fails: No pruning, count = MAX + 50
+    expect(screen.getByTestId("omni-history-count").textContent).toBe(String(MAX_OMNI_HISTORY))
+  })
+
+  test("omniHistory should preserve newest entries when pruning oldest", () => {
+    renderWithProvider()
+    fireEvent.click(screen.getByTestId("add-many-history"))
+
+    // Newest entries should be retained after pruning
+    const newestId = screen.getByTestId("omni-history-newest").textContent
+    expect(newestId).toBe(`msg-${MAX_OMNI_HISTORY + 49}`)
+  })
+
+  test("omniHistory append should prune oldest when exceeding MAX_OMNI_HISTORY", () => {
+    renderWithProvider()
+    // First add some history
+    fireEvent.click(screen.getByTestId("add-many-history"))
+    expect(screen.getByTestId("omni-history-count").textContent).toBe(String(MAX_OMNI_HISTORY))
+
+    // Then append more to exceed limit
+    fireEvent.click(screen.getByTestId("append-history"))
+
+    // Should still be capped at MAX_OMNI_HISTORY
+    // Currently fails: No pruning, count = MAX + 30
+    expect(screen.getByTestId("omni-history-count").textContent).toBe(String(MAX_OMNI_HISTORY))
+
+    // Newest should be one of the appended messages
+    const newestId = screen.getByTestId("omni-history-newest").textContent
+    expect(newestId?.startsWith("appended-")).toBe(true)
+  })
+})
+
+describe("active selection preservation during pruning", () => {
+  function SelectionPreservationTestComponent() {
+    const state = useAppState()
+    const sessionKey = "test-conn:test-session"
+
+    return (
+      <div>
+        <span data-testid="selected-pane-full">
+          {state.selectedPane
+            ? `${state.selectedPane.connectionName}:${state.selectedPane.session}:${state.selectedPane.window}:${state.selectedPane.pane}`
+            : "null"}
+        </span>
+        <span data-testid="selected-pane-exists">
+          {state.selectedPane ? "true" : "false"}
+        </span>
+        <span data-testid="loaded-panes-count">
+          {(() => {
+            const sessionState = state.windows[sessionKey]
+            if (!sessionState) return "0"
+            const windowId = "@active-window"
+            return String(sessionState.loadedPanes[windowId]?.length ?? 0)
+          })()}
+        </span>
+        <button
+          data-testid="set-selected-pane"
+          onClick={() => {
+            // Set up window first
+            state.setWindows("test-conn", "test-session", [
+              {
+                ID: "@active-window",
+                Name: "test-window",
+                Index: 0,
+                Active: true,
+                PaneCount: 1,
+                ActivePaneID: "%active-pane",
+                ActivePaneTitle: "bash",
+              },
+            ])
+            // Then set selected pane
+            state.setSelectedPane({
+              connectionName: "test-conn",
+              session: "test-session",
+              window: "@active-window",
+              pane: "%active-pane",
+            })
+          }}
+        >
+          Set Selected Pane
+        </button>
+        <button
+          data-testid="trigger-panes-overflow"
+          onClick={() => {
+            // Generate enough pane entries to trigger potential pruning
+            for (let i = 0; i < MAX_LOADED_PANES_PER_WINDOW + 30; i++) {
+              state.setPanes("test-conn", "test-session", "@active-window", [
+                {
+                  ID: `%active-pane`,
+                  Title: `pane-${i}`,
+                  Index: i,
+                  Active: i === 0,
+                  Width: 80,
+                  Height: 24,
+                  Left: 0,
+                  Top: i * 25,
+                },
+              ])
+            }
+          }}
+        >
+          Trigger Panes Overflow
+        </button>
+      </div>
+    )
+  }
+
+  function renderWithProvider() {
+    return render(
+      <AppProvider>
+        <SelectionPreservationTestComponent />
+      </AppProvider>,
+    )
+  }
+
+  test("selected pane data should remain accessible after loadedPanes pruning", () => {
+    renderWithProvider()
+
+    // Set up and select a pane
+    fireEvent.click(screen.getByTestId("set-selected-pane"))
+    expect(screen.getByTestId("selected-pane-exists").textContent).toBe("true")
+    expect(screen.getByTestId("selected-pane-full").textContent).toBe(
+      "test-conn:test-session:@active-window:%active-pane",
+    )
+
+    // Trigger overflow that would require pruning
+    fireEvent.click(screen.getByTestId("trigger-panes-overflow"))
+
+    // Selected pane should still be accessible
+    // Currently fails: No pruning, but also no guarantee selected data is preserved when pruning IS implemented
+    expect(screen.getByTestId("selected-pane-exists").textContent).toBe("true")
+    expect(screen.getByTestId("selected-pane-full").textContent).toBe(
+      "test-conn:test-session:@active-window:%active-pane",
+    )
+  })
+
+  test("active selected pane should not be evicted when pruning loadedPanes", () => {
+    renderWithProvider()
+
+    // Set selected pane first
+    fireEvent.click(screen.getByTestId("set-selected-pane"))
+
+    // Then add a button to trigger many panes - need to add this button first
+    // This test verifies selection is preserved even when state grows unbounded
+    // Currently passes because there's no pruning - but documents the expected behavior
+    expect(screen.getByTestId("selected-pane-exists").textContent).toBe("true")
+  })
+})

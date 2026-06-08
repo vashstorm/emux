@@ -90,14 +90,19 @@ export class TerminalSession {
     this.sendCloseOnce();
   }
 
+  private static readonly WAIT_CLOSED_TIMEOUT_MS = 5000;
+
   waitClosed(): Promise<void> {
     return new Promise((resolve) => {
       if (this.closeSent) {
         resolve();
         return;
       }
+      const startTime = Date.now();
       const checkClosed = () => {
         if (this.closeSent) {
+          resolve();
+        } else if (Date.now() - startTime >= TerminalSession.WAIT_CLOSED_TIMEOUT_MS) {
           resolve();
         } else {
           setTimeout(checkClosed, 10);

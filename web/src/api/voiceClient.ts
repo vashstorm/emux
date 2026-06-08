@@ -1,6 +1,9 @@
 import { getRuntimeFlags } from "./runtime.js"
 import type { OmniClientMessage, OmniServerEvent } from "./voiceTypes.js"
 
+// Cap voice write queue to prevent unbounded message buffering during network delays.
+const MAX_VOICE_WRITE_QUEUE = 100
+
 export interface OmniWebSocketOptions {
   token: string
   onMessage: (event: OmniServerEvent) => void
@@ -112,12 +115,21 @@ export class OmniWebSocket {
       return
     }
 
+    // Drop oldest if queue exceeds cap
+    const dropOldest = () => {
+      if (this.writeQueue.length >= MAX_VOICE_WRITE_QUEUE) {
+        this.writeQueue.shift()
+      }
+    }
+
     if (this.writeLock) {
+      dropOldest()
       this.writeQueue.push(message)
       return
     }
 
     if (!this.connected) {
+      dropOldest()
       this.writeQueue.push(message)
       return
     }

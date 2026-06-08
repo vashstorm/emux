@@ -2,10 +2,12 @@ import { app } from 'electron'
 import log from 'electron-log/main'
 import { shutdownTerminalSessions } from './terminal/ipc-handlers.js'
 import { getAppState } from './app-state.js'
+import type { CleanupHandle } from './storage/cleanup.js'
 
 type CleanupFn = () => Promise<void> | void
 
 const cleanupHandlers: CleanupFn[] = []
+const timerHandles: CleanupHandle[] = []
 let cleanupPromise: Promise<void> | null = null
 const DEV_SHUTDOWN_MESSAGE = 'emux-dev-shutdown'
 
@@ -16,6 +18,11 @@ export function shouldQuitWhenAllWindowsClosed(platform: NodeJS.Platform, isPack
 export function registerCleanupHandler(handler: CleanupFn): void {
   cleanupHandlers.push(handler)
   log.info(`Registered cleanup handler (total: ${cleanupHandlers.length})`)
+}
+
+export function addTimerHandle(handle: CleanupHandle): void {
+  timerHandles.push(handle)
+  log.info(`Registered timer handle (total: ${timerHandles.length})`)
 }
 
 async function runCleanupHandlers(): Promise<void> {
@@ -88,6 +95,15 @@ export async function closeAllVoiceConnections(): Promise<void> {
 
 export async function cleanupTimers(): Promise<void> {
   log.info('Cleaning up timers...')
+
+  // Stop all registered timer handles exactly once
+  for (const handle of timerHandles) {
+    handle.stop()
+  }
+  timerHandles.length = 0
+
+  // Run any cleanup handlers registered for timer-related cleanup
+  await runCleanupHandlers()
 }
 
 export async function closeDatabase(): Promise<void> {

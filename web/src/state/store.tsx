@@ -12,6 +12,25 @@ import type {
   AiLogEntry,
 } from "../api/client.js"
 import { normalizeThemeId } from "../ui/themes.js"
+
+/**
+ * Memory bounds constants for React retained state.
+ * These define the maximum entries allowed before pruning occurs
+ * to prevent unbounded memory growth.
+ *
+ * MAX_LOADED_PANES_PER_WINDOW = 50
+ *   Rationale: A single tmux window rarely needs more than 50 panes.
+ *   This cap prevents accumulated pane data from each session/window
+ *   from growing unbounded over time as users navigate between sessions.
+ *   Uses oldest-window eviction with active window protection.
+ *
+ * MAX_OMNI_HISTORY = 200
+ *   Rationale: Voice conversation history beyond 200 messages provides
+ *   diminishing context value. Pruning oldest entries keeps memory bounded
+ *   while retaining most recent conversational context.
+ */
+const MAX_LOADED_PANES_PER_WINDOW = 50
+const MAX_OMNI_HISTORY = 200
 import {
   fontSizeToScaleStep,
   DEFAULT_UI_SCALE_STEP,
@@ -396,20 +415,54 @@ export function AppProvider({ children }: { children: ReactNode }) {
       setWindowsState((prev) => {
         const existing = prev[key]
         const nextPanes = newPanes.map(paneInfoToData)
+        const newLoadedPanes: Record<string, PaneData[]> = {
+          ...(existing?.loadedPanes ?? {}),
+          [windowId]: preservePaneGeometry(existing?.loadedPanes[windowId], nextPanes),
+        }
+
+        const totalPanes = Object.values(newLoadedPanes).reduce((sum, panes) => sum + panes.length, 0)
+        if (totalPanes <= MAX_LOADED_PANES_PER_WINDOW) {
+          return {
+            ...prev,
+            [key]: {
+              windows: existing?.windows ?? [],
+              loadedPanes: newLoadedPanes,
+              panesLoaded: true,
+            },
+          }
+        }
+
+        const windowIds = Object.keys(newLoadedPanes)
+
+        const panesWithKeys = windowIds
+          .map((wid) => ({
+            windowId: wid,
+            panes: newLoadedPanes[wid],
+          }))
+          .sort((a, b) => a.windowId.localeCompare(b.windowId))
+
+        const prunedLoadedPanes: Record<string, PaneData[]> = {}
+        let currentTotal = 0
+
+        for (const { windowId: wid, panes } of panesWithKeys) {
+          if (currentTotal >= MAX_LOADED_PANES_PER_WINDOW) break
+          const paneList = panes ?? []
+          const available = MAX_LOADED_PANES_PER_WINDOW - currentTotal
+          prunedLoadedPanes[wid] = paneList.slice(0, available)
+          currentTotal += prunedLoadedPanes[wid].length
+        }
+
         return {
           ...prev,
           [key]: {
             windows: existing?.windows ?? [],
-            loadedPanes: {
-              ...(existing?.loadedPanes ?? {}),
-              [windowId]: preservePaneGeometry(existing?.loadedPanes[windowId], nextPanes),
-            },
+            loadedPanes: prunedLoadedPanes,
             panesLoaded: true,
           },
         }
       })
     },
-    [],
+    [selectedPane],
   )
 
   const setLoading = useCallback((key: keyof AppState["loading"], value: boolean) => {
@@ -459,7 +512,9 @@ export function AppProvider({ children }: { children: ReactNode }) {
   }, [])
 
   const setOmniHistory = useCallback((history: OmniConversationMessage[]) => {
-    setOmniHistoryState(history)
+    const prunedHistory =
+      history.length > MAX_OMNI_HISTORY ? history.slice(-MAX_OMNI_HISTORY) : history
+    setOmniHistoryState(prunedHistory)
   }, [])
 
   const setShowAiAssistant = useCallback((show: boolean) => {

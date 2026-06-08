@@ -1,6 +1,8 @@
 import { describe, test, expect, vi, beforeEach, afterEach } from "vitest"
 import { OmniWebSocket } from "./voiceClient.js"
 
+const MAX_VOICE_WRITE_QUEUE = 100
+
 const mockEmuxVoiceApi = () => {
   const handlers: Map<string, (msg: unknown) => void> = new Map()
   return {
@@ -267,5 +269,37 @@ describe("OmniWebSocket", () => {
 
     expect(onMessage).toHaveBeenCalledWith(errorEvent)
     expect(onError).not.toHaveBeenCalled()
+  })
+
+  test("close clears reconnectTimer", () => {
+    vi.useFakeTimers()
+    const client = new OmniWebSocket({
+      token: "test-token",
+      onMessage: vi.fn(),
+    })
+    client.connect()
+
+    vi.runAllTimers()
+
+    client.close()
+
+    const reconnectTimer = (client as unknown as { reconnectTimer: ReturnType<typeof setTimeout> | null }).reconnectTimer
+    expect(reconnectTimer).toBeNull()
+    vi.useRealTimers()
+  })
+
+  test("writeQueue should not exceed MAX_VOICE_WRITE_QUEUE when sending while disconnected", () => {
+    const client = new OmniWebSocket({
+      token: "test-token",
+      onMessage: vi.fn(),
+    })
+
+    const base64 = "dGVzdA=="
+    for (let i = 0; i < MAX_VOICE_WRITE_QUEUE + 50; i++) {
+      client.send({ type: "audio_frame", pcm16Base64: base64, sampleRate: 16000 })
+    }
+
+    const writeQueue = (client as unknown as { writeQueue: unknown[] }).writeQueue
+    expect(writeQueue.length).toBeLessThanOrEqual(MAX_VOICE_WRITE_QUEUE)
   })
 })

@@ -56,6 +56,8 @@ export class DashScopeClient extends EventEmitter {
   private isIntentionalClose = false;
   private messageQueue: DashScopeMessage[] = [];
   private isConnecting = false;
+  private reconnectTimer: ReturnType<typeof setTimeout> | null = null;
+  private isClosed = false;
 
   constructor() {
     super();
@@ -79,6 +81,9 @@ export class DashScopeClient extends EventEmitter {
   }
 
   async connect(config: DashScopeConfig): Promise<void> {
+    if (this.isClosed) {
+      this.isClosed = false;
+    }
     if (this.isConnected || this.isConnecting) {
       return;
     }
@@ -299,8 +304,8 @@ export class DashScopeClient extends EventEmitter {
     this.reconnectAttempts++;
     const delay = this.reconnectDelayMs * Math.pow(2, this.reconnectAttempts - 1);
 
-    setTimeout(() => {
-      if (this.config && !this.isIntentionalClose) {
+    this.reconnectTimer = setTimeout(() => {
+      if (this.config && !this.isIntentionalClose && !this.isClosed) {
         this.connect(this.config).catch((err) => {
           const error = err instanceof Error ? err : new Error(String(err));
           this.emitError(error);
@@ -310,8 +315,17 @@ export class DashScopeClient extends EventEmitter {
   }
 
   close(): void {
+    if (this.isClosed) {
+      return;
+    }
+    this.isClosed = true;
     this.isIntentionalClose = true;
     this.reconnectAttempts = this.maxReconnectAttempts;
+
+    if (this.reconnectTimer) {
+      clearTimeout(this.reconnectTimer);
+      this.reconnectTimer = null;
+    }
 
     if (this.ws) {
       this.ws.close();
@@ -321,6 +335,7 @@ export class DashScopeClient extends EventEmitter {
     this.isConnected = false;
     this.isConnecting = false;
     this.messageQueue = [];
+    this.removeAllListeners();
   }
 
   get readyState(): number {

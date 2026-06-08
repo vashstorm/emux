@@ -117,4 +117,81 @@ describe('lifecycle', () => {
     expect(shouldQuitWhenAllWindowsClosed('linux', true)).toBe(true)
     expect(shouldQuitWhenAllWindowsClosed('win32', false)).toBe(true)
   })
+
+  describe('cleanupTimers', () => {
+    it('cleanupTimers invokes registered timer handles and runs cleanup handlers', async () => {
+      const { cleanupTimers, runCleanupHandlers } = await import('./lifecycle.js')
+      await cleanupTimers()
+      expect(mocks.log.info).toHaveBeenCalledWith('Cleaning up timers...')
+      expect(mocks.log.info).toHaveBeenCalledTimes(3)
+    })
+
+    it('periodic cleanup handle stop method clears timeout and interval', async () => {
+      vi.useFakeTimers()
+
+      const { startPeriodicCleanup } = await import('./storage/cleanup.js')
+      const mockConn = {} as any
+
+      const handle = startPeriodicCleanup(mockConn)
+      expect(handle).toHaveProperty('stop')
+      expect(typeof handle.stop).toBe('function')
+
+      handle.stop()
+
+      vi.runAllTimers()
+      vi.useRealTimers()
+    })
+
+    it('cleanupTimers should invoke registered timer handles - TDD RED phase', async () => {
+      vi.useFakeTimers()
+
+      const { startPeriodicCleanup } = await import('./storage/cleanup.js')
+      const { registerCleanupHandler, cleanupTimers } = await import('./lifecycle.js')
+
+      const mockConn = {} as any
+      const handle = startPeriodicCleanup(mockConn)
+
+      const stopCalled = { value: false }
+      const originalStop = handle.stop
+      handle.stop = () => { stopCalled.value = true }
+
+      registerCleanupHandler(async () => {
+        handle.stop()
+      })
+
+      await cleanupTimers()
+
+      expect(stopCalled.value).toBe(true)
+
+      originalStop()
+      vi.useRealTimers()
+    })
+
+    it('multiple registered cleanup handlers all invoke their stop methods', async () => {
+      const { startPeriodicCleanup } = await import('./storage/cleanup.js')
+      const { registerCleanupHandler, cleanupTimers } = await import('./lifecycle.js')
+
+      const mockConn = {} as any
+      const handle1 = startPeriodicCleanup(mockConn)
+      const handle2 = startPeriodicCleanup(mockConn)
+
+      const stop1Called = { value: false }
+      const stop2Called = { value: false }
+      const origStop1 = handle1.stop
+      const origStop2 = handle2.stop
+      handle1.stop = () => { stop1Called.value = true }
+      handle2.stop = () => { stop2Called.value = true }
+
+      registerCleanupHandler(async () => handle1.stop())
+      registerCleanupHandler(async () => handle2.stop())
+
+      await cleanupTimers()
+
+      expect(stop1Called.value).toBe(true)
+      expect(stop2Called.value).toBe(true)
+
+      origStop1()
+      origStop2()
+    })
+  })
 })
