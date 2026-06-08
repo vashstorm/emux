@@ -2943,7 +2943,7 @@ export function AiAssistant() {
           <span className="voice-status-dot" />
         </div>
         <div className="voice-status-label">
-          <span>{omniStatus}</span>
+          <span key={omniStatus}>{omniStatus}</span>
         </div>
         <div className="voice-token-meter-container" ref={tokenMeterContainerRef}>
           <button
@@ -3119,6 +3119,20 @@ export function AiAssistant() {
           </div>
         )}
 
+        {omniStatus === "processing" && !assistantDraft && (
+          <div className="voice-message voice-message--assistant voice-message--live voice-message--thinking">
+            <div className="voice-message-meta">
+              <span>AI</span>
+              <span>Thinking</span>
+            </div>
+            <div className="voice-message-bubble voice-message-bubble--thinking" aria-label="AI is thinking">
+              <span className="thinking-dot" />
+              <span className="thinking-dot" />
+              <span className="thinking-dot" />
+            </div>
+          </div>
+        )}
+
         {assistantDraft && (
           <div className="voice-message voice-message--assistant voice-message--live">
             <div className="voice-message-meta">
@@ -3179,12 +3193,34 @@ export function AiAssistant() {
               }
             }}
           />
-          {(micCapturing || omniStatus === "connecting") && (
+          {micCapturing && omniStatus !== "connecting" && (
             <div className="voice-level-bar" aria-hidden="true">
               {audioBars.map((active, i) => (
                 <span
                   key={i}
                   className={`voice-level-segment${active ? " voice-level-segment--active" : ""}`}
+                />
+              ))}
+            </div>
+          )}
+          {omniStatus === "connecting" && (
+            <div className="voice-level-bar voice-level-bar--connecting" aria-hidden="true">
+              {Array.from({ length: 12 }).map((_, i) => (
+                <span
+                  key={i}
+                  className="voice-level-segment voice-level-segment--connecting"
+                  style={{ animationDelay: `${i * 0.08}s` }}
+                />
+              ))}
+            </div>
+          )}
+          {omniStatus === "processing" && (
+            <div className="voice-level-bar voice-level-bar--processing" aria-hidden="true">
+              {Array.from({ length: 12 }).map((_, i) => (
+                <span
+                  key={i}
+                  className="voice-level-segment voice-level-segment--processing"
+                  style={{ animationDelay: `${i * 0.08}s` }}
                 />
               ))}
             </div>

@@ -132,6 +132,7 @@
 
   /* Status glows (Clean flat status, no glowing radial gradients) */
   --glow-accent: none;
+  --glow-accent-pulse: none;
   --glow-success: none;
   --glow-warning: none;
   --glow-danger: none;
@@ -206,6 +207,7 @@
 
   /* Status glows (Subtle glowing text on dark CRT monitor) */
   --glow-accent: 0 0 8px rgba(219, 142, 59, 0.4);
+  --glow-accent-pulse: 0 0 16px rgba(219, 142, 59, 0.6);
   --glow-success: 0 0 8px rgba(167, 192, 128, 0.4);
   --glow-warning: 0 0 8px rgba(219, 142, 59, 0.4);
   --glow-danger: 0 0 8px rgba(234, 90, 75, 0.4);
