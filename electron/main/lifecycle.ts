@@ -2,6 +2,7 @@ import { app } from 'electron'
 import log from 'electron-log/main'
 import { shutdownTerminalSessions } from './terminal/ipc-handlers.js'
 import { getAppState } from './app-state.js'
+import { voiceExecutor } from './voice/executor.js'
 import type { CleanupHandle } from './storage/cleanup.js'
 
 type CleanupFn = () => Promise<void> | void
@@ -46,13 +47,24 @@ async function runCleanupHandlers(): Promise<void> {
 export function setupGracefulShutdown(): void {
   log.info('Setting up graceful shutdown handlers')
 
-  app.on('before-quit', async (event) => {
+  let willQuit = false
+
+  app.on('before-quit', (event) => {
+    if (willQuit) {
+      return
+    }
     log.info('Before quit event received')
     event.preventDefault()
 
-    await runCleanupHandlers()
-
-    app.exit(0)
+    willQuit = true
+    runCleanupHandlers()
+      .then(() => {
+        app.quit()
+      })
+      .catch((error) => {
+        log.error('Cleanup failed, forcing exit:', error)
+        app.exit(1)
+      })
   })
 
   app.on('will-quit', () => {
@@ -91,6 +103,12 @@ export async function closeAllTerminalSessions(): Promise<void> {
 
 export async function closeAllVoiceConnections(): Promise<void> {
   log.info('Closing all voice connections...')
+  try {
+    await voiceExecutor.stopSession()
+    log.info('Voice connections closed')
+  } catch (error) {
+    log.error('Error closing voice connections:', error)
+  }
 }
 
 export async function cleanupTimers(): Promise<void> {
@@ -101,9 +119,6 @@ export async function cleanupTimers(): Promise<void> {
     handle.stop()
   }
   timerHandles.length = 0
-
-  // Run any cleanup handlers registered for timer-related cleanup
-  await runCleanupHandlers()
 }
 
 export async function closeDatabase(): Promise<void> {

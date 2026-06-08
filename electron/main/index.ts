@@ -9,6 +9,7 @@ import {
   registerCleanupHandler,
   addTimerHandle,
   closeAllTerminalSessions,
+  closeAllVoiceConnections,
   closeDatabase,
   cleanupTimers,
   shouldQuitWhenAllWindowsClosed,
@@ -100,6 +101,9 @@ app.whenReady().then(async () => {
 
     registerCleanupHandler(closeAllTerminalSessions)
     log.info('Terminal cleanup handler registered')
+
+    registerCleanupHandler(closeAllVoiceConnections)
+    log.info('Voice cleanup handler registered')
 
     registerCleanupHandler(closeDatabase)
     log.info('Database cleanup handler registered')

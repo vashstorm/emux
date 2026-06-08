@@ -92,9 +92,12 @@ describe('lifecycle', () => {
     const beforeQuit = mocks.appHandlers.get('before-quit')
     await beforeQuit?.({ preventDefault })
 
+    // Flush microtask queue so the async app.quit() in .then() resolves
+    await new Promise(resolve => setTimeout(resolve, 0))
+
     expect(preventDefault).toHaveBeenCalledOnce()
     expect(cleanup).toHaveBeenCalledOnce()
-    expect(mocks.app.exit).toHaveBeenCalledWith(0)
+    expect(mocks.app.quit).toHaveBeenCalledOnce()
 
     processOn.mockRestore()
   })
@@ -119,11 +122,10 @@ describe('lifecycle', () => {
   })
 
   describe('cleanupTimers', () => {
-    it('cleanupTimers invokes registered timer handles and runs cleanup handlers', async () => {
-      const { cleanupTimers, runCleanupHandlers } = await import('./lifecycle.js')
+    it('cleanupTimers stops registered timer handles', async () => {
+      const { cleanupTimers } = await import('./lifecycle.js')
       await cleanupTimers()
       expect(mocks.log.info).toHaveBeenCalledWith('Cleaning up timers...')
-      expect(mocks.log.info).toHaveBeenCalledTimes(3)
     })
 
     it('periodic cleanup handle stop method clears timeout and interval', async () => {
@@ -142,11 +144,11 @@ describe('lifecycle', () => {
       vi.useRealTimers()
     })
 
-    it('cleanupTimers should invoke registered timer handles - TDD RED phase', async () => {
+    it('cleanupTimers stops timer handles added via addTimerHandle', async () => {
       vi.useFakeTimers()
 
       const { startPeriodicCleanup } = await import('./storage/cleanup.js')
-      const { registerCleanupHandler, cleanupTimers } = await import('./lifecycle.js')
+      const { addTimerHandle, cleanupTimers } = await import('./lifecycle.js')
 
       const mockConn = {} as any
       const handle = startPeriodicCleanup(mockConn)
@@ -155,10 +157,7 @@ describe('lifecycle', () => {
       const originalStop = handle.stop
       handle.stop = () => { stopCalled.value = true }
 
-      registerCleanupHandler(async () => {
-        handle.stop()
-      })
-
+      addTimerHandle(handle)
       await cleanupTimers()
 
       expect(stopCalled.value).toBe(true)
@@ -167,9 +166,9 @@ describe('lifecycle', () => {
       vi.useRealTimers()
     })
 
-    it('multiple registered cleanup handlers all invoke their stop methods', async () => {
+    it('cleanupTimers stops multiple timer handles', async () => {
       const { startPeriodicCleanup } = await import('./storage/cleanup.js')
-      const { registerCleanupHandler, cleanupTimers } = await import('./lifecycle.js')
+      const { addTimerHandle, cleanupTimers } = await import('./lifecycle.js')
 
       const mockConn = {} as any
       const handle1 = startPeriodicCleanup(mockConn)
@@ -182,9 +181,8 @@ describe('lifecycle', () => {
       handle1.stop = () => { stop1Called.value = true }
       handle2.stop = () => { stop2Called.value = true }
 
-      registerCleanupHandler(async () => handle1.stop())
-      registerCleanupHandler(async () => handle2.stop())
-
+      addTimerHandle(handle1)
+      addTimerHandle(handle2)
       await cleanupTimers()
 
       expect(stop1Called.value).toBe(true)

@@ -195,14 +195,19 @@ function startElectron() {
   })
 
   return new Promise((resolve) => {
-    electronProcess.once('close', (code, signal) => {
+    let resolved = false
+    const cleanup = (code, signal) => {
+      if (resolved) return
+      resolved = true
       if (forceKillTimer) {
         clearTimeout(forceKillTimer)
         forceKillTimer = null
       }
       electronProcess = null
       resolve({ code, signal })
-    })
+    }
+    electronProcess.once('close', cleanup)
+    electronProcess.once('exit', cleanup)
   })
 }
 

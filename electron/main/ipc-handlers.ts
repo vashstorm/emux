@@ -4,7 +4,7 @@
  * Each handler validates sender before processing
  */
 
-import { ipcMain, BrowserWindow, shell, systemPreferences } from 'electron'
+import { ipcMain, BrowserWindow, shell, systemPreferences, app } from 'electron'
 import type { IpcChannel, IpcHandlers } from '../shared/ipc.js'
 import { ipcResultOk, ipcResultErr } from '../shared/ipc.js'
 import { IpcError, getIpcErrorMessage } from '../shared/errors.js'
@@ -723,6 +723,7 @@ export function registerIpcHandlers(appState: AppState, mainWindow: BrowserWindo
     if (!validateSender(event)) {
       throw new IpcError('unauthorized', 'Invalid IPC sender')
     }
+    app.quit()
     return ipcResultOk(undefined)
   })
 
