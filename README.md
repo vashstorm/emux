@@ -1,99 +1,129 @@
 # Emux
 
-Web-based tmux management desktop app built with Electron and React.
+Web-based tmux terminal management desktop app built with Electron and React.
 
-Emux V1 focuses on local tmux terminal management. SSH connections and intelligence/AI analysis are intentionally excluded from the V1 runtime scope.
+![Main Interface](qa-main-interface.png)
 
-## Prerequisites
+## ✨ Features
 
-- Bun
-- Node.js (matching Electron's bundled version for native module ABI compatibility)
-- tmux for local management
-- macOS (arm64) for the Electron desktop app
+- 🖥️ **Local tmux Management** - Manage local tmux sessions, windows, and panes through a modern web interface
+- 🎤 **Voice Control** - Integrated Qwen3.5-Omni realtime API for voice-commanded operations
+- 🤖 **AI Assistant** - Built-in AI chat assistant for terminal operations and problem solving
+- 📊 **Project Dashboard** - Visual management of tmux layouts and project status
+- 🌓 **Dark/Light Theme** - Theme switching to suit different environments
+- 🔒 **Secure Configuration** - Authentication token support and secure API key management
+- 📝 **Session Analysis** - Tmux session analysis and AI log tracking
 
-Native modules `node-pty` and `better-sqlite3` require compilation. See **Gotchas** below if you hit ABI mismatch errors after a Node or Electron update.
+## 📦 Tech Stack
 
-## Build
+- **Desktop Framework**: Electron + electron-vite
+- **Frontend**: React 19 + TypeScript + Vite 7
+- **UI Library**: Material UI (MUI) v9
+- **Terminal Emulation**: xterm.js + node-pty
+- **Database**: better-sqlite3
+- **Build Tools**: Bun + Make
+- **Testing**: Vitest + Playwright
+
+## 🚀 Quick Start
+
+### Prerequisites
+
+- **Bun** - Package manager
+- **Node.js** - Must match Electron's bundled version (native module ABI compatibility)
+- **tmux** - Local terminal management
+- **macOS (arm64)** - Currently only supports Apple Silicon
+
+### Installation & Build
 
 ```bash
-make
-# or
+# Clone the repository
+git clone <repository-url>
+cd emux
+
+# Install dependencies and build
 make build
-```
 
-This installs frontend dependencies, builds the Vite app into `web/dist`, and builds the standalone server binary to `bin/emux`. This target remains available for the standalone server workflow.
-
-### Electron Desktop App
-
-```bash
+# Or step by step
+bun install
+bun run --cwd web build
 make electron-build
 ```
 
-This installs all dependencies (`bun install`), builds the renderer to `web/dist`, compiles the Electron main and preload processes via `electron-vite build` (output: `out/main/`, `out/preload/`), and packages the app via `electron-builder --mac`.
+Build output: `dist-electron/mac-arm64/Emux.app`
 
-Output: `dist-electron/mac-arm64/Emux.app`
-
-## Run
-
-### Electron Development Mode
+### Development Mode
 
 ```bash
+# Start dev server with hot reloading
 make electron-dev
 ```
 
-Starts the Electron app in development mode with hot reloading via `electron-vite dev`.
-
-### Standalone Server (Legacy)
+### Running the App
 
 ```bash
-make run
-# or
-./bin/emux -c config.jsonc
+# Open DMG installer
+make app
+
+# Or run the built app directly
+open dist-electron/mac-arm64/Emux.app
 ```
 
-Startup logs print the binary version, config path, and bind address.
+## 📖 Usage Guide
 
-## Clean
+### Basic Operations
 
-```bash
-make clean
-```
+1. **Create Session** - Click the "+" button in the sidebar to create a new tmux session
+2. **Manage Windows** - Use the top tab bar to switch and manage multiple windows
+3. **Split Panes** - Right-click menu or keyboard shortcuts to split terminal panes
+4. **Project Management** - Organize and view tmux layouts through the project dashboard
 
-Removes `bin/`, `web/dist`, `out/`, `dist-electron/`, and install stamps.
+### Voice Control
 
-## Test
+Emux supports voice-commanded tmux operations.
 
-```bash
-make electron-test    # Electron + renderer unit tests (vitest)
-make typecheck        # TypeScript type checker (tsc --noEmit)
-make e2e              # Build + Playwright browser E2E tests against standalone server
-make electron-desktop-e2e  # Build + Playwright E2E tests against the Electron desktop app
-```
+#### Enabling Voice
 
-Run order when verifying: `make build` → `make electron-test` → `make typecheck` → `make e2e`.
+1. Obtain a [DashScope API Key](https://www.alibabacloud.com/help/en/dashscope/) from Alibaba Cloud
+2. Open **Settings > Voice Control**
+3. Enable voice and paste your API key
+4. Configure voice model and parameters
 
-## Configuration
+![Settings Dialog](qa-settings-dialog.png)
 
-Emux reads `config.jsonc` by default. Use `-c <path>` to point at a different file (standalone server) or configure via **Settings** in the Electron app.
+#### Voice Command Examples
 
-Example:
+- "List all sessions" - Display current tmux sessions
+- "Create new session" - Create a new tmux session
+- "Switch to project X" - Navigate to a specific project
+- "Read current output" - Read recent output from the active pane
+- "Clear logs" - Clean up AI logs
 
-```bash
-./bin/emux -c /tmp/emux.jsonc
-```
+#### Built-in Voice Skills
 
-Config rules:
+| Skill | Function |
+|-------|----------|
+| `navigate_frontend` | Navigate to different views |
+| `list_sessions` | List active tmux sessions |
+| `create_session` | Create new session |
+| `send_to_pane` | Send text to specified pane (requires confirmation) |
+| `read_pane_output` | Read pane output |
+| `create_project` | Create project |
+| `launch_project` | Launch project dashboard |
+| `analyze_session` | Analyze session status |
+| `delete_session` | Delete session (requires confirmation) |
+| `clear_pane` | Clear pane content (requires confirmation) |
 
-- JSONC comments are allowed in the config file.
-- `server.bind` defaults to `127.0.0.1:7331`.
-- `auth.token` may be empty only when binding to localhost.
-- Non-localhost bind addresses require a non-empty auth token.
-- `path` is the base runtime directory; logs are written under `path/logs/`, and SQLite under `path/data/`.
-- Only local tmux connections are active in V1.
+See the [skills/](skills/) directory for the complete skill list.
 
-Minimal example:
+⚠️ **Note**: Skills that perform destructive actions (delete, terminal execution, cleanup) require explicit confirmation through the UI.
 
-```json
+## ⚙️ Configuration
+
+Configuration file: `config.jsonc` (JSON with comments supported)
+
+### Configuration Example
+
+```jsonc
 {
   "schemaVersion": 1,
   "path": ".",
@@ -101,10 +131,20 @@ Minimal example:
     "bind": "127.0.0.1:7331"
   },
   "auth": {
-    "token": ""
+    "token": ""  // Can be empty for localhost, required for remote
   },
   "tmux": {
     "path": "tmux"
+  },
+  "voice": {
+    "enabled": false,
+    "endpoint": "wss://dashscope.aliyuncs.com/api/v1/services/aigc/multimodal-generation/generation",
+    "dashscopeApiKey": "your-api-key-here",
+    "model": "qwen3.5-omni-flash-realtime",
+    "voice": "Cherry",
+    "continuousListening": true,
+    "vadEnabled": true,
+    "storeRawAudio": false
   },
   "connections": [
     {
@@ -117,99 +157,156 @@ Minimal example:
 }
 ```
 
-## Usage Examples
+### Configuration Rules
 
-```bash
-# Start with the default config path
-./bin/emux
+- `server.bind` defaults to `127.0.0.1:7331`
+- `auth.token` can only be empty when binding to localhost
+- Non-localhost bindings require an authentication token
+- `path` is the runtime root directory; logs are stored in `path/logs/`, database in `path/data/`
+- V1 only supports local tmux connections
 
-# Start with a custom config file
-./bin/emux -c /tmp/emux.jsonc
-
-# Print the validated runtime config and exit
-./bin/emux --print-config-and-exit -c /tmp/emux.jsonc
-```
-
-## Error Codes
-
-API responses may return these stable error codes:
-
-- `unauthorized`: missing or invalid auth token
-- `not_found`: requested API resource was not found
-- `bad_request`: invalid request payload or forbidden secret fields
-- `conflict`: config file changed on disk and must be reloaded before retrying
-
-## Voice Control Setup
-
-Emux supports voice control via the Qwen3.5-Omni realtime API. Voice is disabled by default.
-
-### Enabling Voice
-
-1. Obtain a DashScope API key from [Alibaba Cloud DashScope](https://www.alibabacloud.com/help/en/dashscope/)
-2. Open **Settings > Voice Control** in the Emux UI
-3. Toggle voice on, paste your API key, and configure options
-
-Voice configuration is managed through the Settings UI and persisted server-side in `config.jsonc`.
-
-### Key Fields
+### Voice Configuration Fields
 
 | Field | Description |
 |-------|-------------|
-| `endpoint` | DashScope base URL for the realtime WebSocket endpoint |
-| `dashscopeApiKey` | Your DashScope SK/API Key (required when voice is enabled) |
-| `microphoneDisabled` | Safety switch. Set `true` to block all microphone access, overriding other settings |
-| `model` | Model to use: `qwen3.5-omni-flash-realtime` or `qwen3.5-omni-plus-realtime` |
+| `enabled` | Enable voice control (default: false) |
+| `endpoint` | DashScope realtime WebSocket endpoint |
+| `dashscopeApiKey` | DashScope API Key (required when voice is enabled) |
+| `model` | Model: `qwen3.5-omni-flash-realtime` or `qwen3.5-omni-plus-realtime` |
 | `voice` | TTS voice name, e.g., `Cherry` |
-| `continuousListening` | Keep microphone active after each command |
-| `storeRawAudio` | Save raw audio to disk. Disabled by default for privacy |
+| `continuousListening` | Keep microphone active after command execution |
+| `storeRawAudio` | Save raw audio to disk (disabled by default for privacy) |
 | `vadEnabled` | Enable voice activity detection |
 | `vadThreshold` | VAD sensitivity (0.0 - 1.0) |
+| `microphoneDisabled` | Safety switch, set to `true` to block all microphone access |
 
-### Built-in Voice Skills
+## 🧪 Testing
 
-Emux ships with predefined voice skills. Skill prompts live under the grouped `skills/` directory, and you can enable/disable them or customize their Markdown prompts through **Settings > Voice Control > Skills**:
+```bash
+# Run all tests
+make electron-test        # Electron + renderer unit tests
+make typecheck            # TypeScript type checking
+make e2e                  # Playwright browser E2E tests
+make electron-desktop-e2e # Playwright Electron desktop E2E tests
 
-| Skill ID | What it does |
-|----------|-------------|
-| `navigate_frontend` | Navigate to different UI views |
-| `new_chat` | Start a new AI Assistant chat |
-| `invoke_backend_route` | Call Electron backend routes |
-| `list_sessions` | List active tmux sessions |
-| `create_session` | Create a new tmux session |
-| `rename_session` | Rename an existing session |
-| `delete_session` | Delete a session (requires confirmation) |
-| `send_to_pane` | Send text to a specific pane (requires confirmation) |
-| `read_pane_output` | Read recent pane output |
-| `create_window` / `rename_window` / `delete_window` | Manage tmux windows |
-| `split_pane` / `focus_pane` / `kill_pane` / `clear_pane` | Manage tmux panes |
-| `list_projects` / `create_project` / `update_project` / `delete_project` | Manage saved projects |
-| `launch_project` / `sync_project_from_tmux` / `generate_project_ai_html` | Operate project dashboards and tmux layouts |
-| `analyze_session` / `list_tmux_analysis` / `cleanup_tmux_analysis` | Run and manage Tmux Analysis records |
-| `list_ai_logs` / `clear_ai_logs` | Inspect or clear AI Logs |
+# Run individual test files
+npx vitest run electron/main/native-smoke.test.ts
+bun run --cwd web test -- src/components/Terminal.test.tsx
+```
 
-Skills that perform destructive actions (delete, terminal execution, cleanup, or clear operations) require explicit confirmation through the UI.
+### Test Verification Order
 
-### Privacy and Security
+```bash
+make build → make electron-test → make typecheck → make electron-desktop-e2e
+```
 
-- The DashScope API key is stored only in the backend config file. The raw key is **never** sent to the frontend.
-- Voice interactions are logged (with secrets redacted) if an audit log path is configured.
-- Raw audio is **not** stored in conversation history. Only text transcripts and tool-call results are persisted.
-- When `continuousListening` is on, the microphone stays active and audio streams to DashScope. Set `microphoneDisabled: true` to block all microphone access regardless of other settings.
+## 🛠️ Development Commands
 
-### Troubleshooting
+| Command | Description |
+|---------|-------------|
+| `make` / `make build` | Build Electron app |
+| `make electron-dev` | Start development mode (hot reload) |
+| `make electron-build` | Build and package .app |
+| `make app` | Build and open DMG installer |
+| `make electron-test` | Run Electron unit tests |
+| `make typecheck` | TypeScript type checking |
+| `make e2e` | Run E2E tests |
+| `make electron-rebuild` | Rebuild native modules |
+| `make clean` | Clean build artifacts |
 
-- **Browser permission denied**: Check your browser's site permissions. Ensure microphone access is allowed for the Emux origin.
-- **No voice response**: Verify your API key is valid and voice is enabled in Settings. Check server logs for DashScope connection errors.
-- **Microphone blocked locally**: If `microphoneDisabled` is set in your config, the microphone will not activate. Remove or set it to `false` to re-enable.
+### Frontend-Only Commands
 
-## Known Limitations
+```bash
+# Run from web/ directory
+bun run build          # Build frontend
+bun run test           # Run frontend tests
+bun run typecheck      # Type-check frontend
+bun run format         # Format code
+bun run format:check   # Check code formatting
+```
 
-- No Windows support
-- SSH connections are excluded from V1
-- Intelligence/AI analysis is excluded from V1
-- No multi-user support
-- No terminal history persistence
+## 📁 Project Structure
 
-## License
+```
+emux/
+├── electron/              # Electron main process
+│   ├── main/             # Main process entry
+│   │   ├── index.ts      # Application entry
+│   │   ├── config/       # Configuration management
+│   │   ├── tmux/         # tmux adapter
+│   │   ├── storage/      # SQLite storage
+│   │   ├── services/     # Business logic
+│   │   ├── voice/        # Voice control
+│   │   ├── terminal/     # node-pty terminal
+│   │   └── ipc-handlers.ts # IPC handlers
+│   ├── preload/          # Preload scripts
+│   └── shared/           # Shared type definitions
+├── web/                  # Frontend application
+│   ├── src/
+│   │   ├── components/   # React components
+│   │   ├── api/          # API client
+│   │   ├── state/        # State management
+│   │   ├── styles/       # CSS styles
+│   │   └── ui/           # Theme configuration
+│   └── dist/             # Build output
+├── tests/                # E2E tests
+├── skills/               # Voice skill definitions
+└── config.jsonc          # Runtime configuration
+```
+
+## ⚠️ Known Limitations
+
+- ❌ No Windows support
+- ❌ SSH connections excluded from V1
+- ❌ No multi-user support
+- ❌ No terminal history persistence
+- ⚠️ E2E tests manipulate real tmux sessions; do not use tmux manually while running tests
+
+## 🐛 Troubleshooting
+
+### Native Module Errors
+
+After updating Node or Electron versions, rebuild native modules:
+
+```bash
+make electron-rebuild
+```
+
+### Frontend Build Failure
+
+Ensure frontend is built before packaging Electron:
+
+```bash
+bun run --cwd web build
+make electron-build
+```
+
+### Voice Not Responding
+
+1. Verify DashScope API Key is configured correctly
+2. Confirm voice is enabled in Settings
+3. Check browser microphone permissions
+4. Review server logs for DashScope connection errors
+
+### Microphone Blocked
+
+If `microphoneDisabled: true` is set in config, the microphone will not activate. Remove this setting or set it to `false` to re-enable.
+
+## 🔒 Privacy & Security
+
+- DashScope API Key is stored only in the backend configuration file; the raw key is **never** sent to the frontend
+- Voice interactions are logged (with sensitive information redacted)
+- Raw audio is **not** stored in conversation history; only text transcripts and tool call results are persisted
+- When `continuousListening` is enabled, the microphone stays active and continuously streams audio to DashScope
+
+## 📄 License
 
 MIT
+
+## 🤝 Contributing
+
+Issues and Pull Requests are welcome!
+
+## 📮 Contact
+
+For questions or suggestions, please use GitHub Issues.
