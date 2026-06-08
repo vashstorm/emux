@@ -248,6 +248,22 @@ describe("executor.ts", () => {
       });
     });
 
+    it("should instruct Omni to keep spoken replies concise", async () => {
+      executor.configure(mockConfigStore as never);
+
+      await executor.startSession();
+      const client = dashScopeClientMocks.instances[0]!;
+
+      expect(client.connect).toHaveBeenCalledWith(
+        expect.objectContaining({
+          instructions: expect.stringContaining("Keep spoken replies brief and direct."),
+        }),
+      );
+      const instructions = client.connect.mock.calls[0]?.[0]?.instructions;
+      expect(instructions).toContain("Default to one short sentence");
+      expect(instructions).toContain("Do not explain internal reasoning");
+    });
+
     it("should load enabled skills once when a new session starts", async () => {
       executor.configure(mockConfigStore as never, {
         list: () => [

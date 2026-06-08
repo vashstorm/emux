@@ -52,6 +52,13 @@ const DESTRUCTIVE_SKILLS = new Set([
   "run_codex_prompt",
   "send_to_pane",
 ]);
+const VOICE_RESPONSE_STYLE_INSTRUCTIONS = [
+  "Keep spoken replies brief and direct.",
+  "Default to one short sentence, no more than 20 words.",
+  "For successful tool actions, acknowledge only the result, e.g. \"Done\" or \"Switched to emux\".",
+  "Do not explain internal reasoning, tool choice, or step-by-step process unless the user asks.",
+  "Ask at most one concise clarification question when required.",
+];
 
 interface VoiceSkillProvider {
   list(): Skill[];
@@ -156,6 +163,7 @@ export class VoiceExecutor extends EventEmitter {
       "You are Emux's voice assistant for a local tmux desktop app.",
       "Use the configured tools for UI navigation, tmux operations, projects, settings, and logs. Prefer tool calls over explaining an action when a matching skill exists.",
       "Ask for confirmation before destructive or terminal-writing actions.",
+      ...VOICE_RESPONSE_STYLE_INSTRUCTIONS,
       ...skillPrompts,
     ].join("\n\n");
 
