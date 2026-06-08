@@ -79,6 +79,18 @@ function makeComponentOverrides(mode: ThemeMode, palette: Theme["palette"]): The
         root: {
           backgroundImage: "none",
         },
+        outlined: {
+          borderColor: "var(--color-panel-border)",
+        },
+      },
+    },
+    MuiCard: {
+      styleOverrides: {
+        root: {
+          backgroundImage: "none",
+          borderRadius: "var(--radius-md)",
+          borderColor: "var(--color-panel-border)",
+        },
       },
     },
     MuiButton: {
@@ -116,6 +128,21 @@ function makeComponentOverrides(mode: ThemeMode, palette: Theme["palette"]): The
             transform: "translate(1px, 1px)",
             boxShadow: "none",
           },
+        },
+        sizeSmall: {
+          fontSize: "var(--font-size-xs)",
+          padding: "2px var(--spacing-sm)",
+          minHeight: 28,
+        },
+        sizeMedium: {
+          fontSize: "var(--font-size-sm)",
+          padding: "4px var(--spacing-md)",
+          minHeight: 34,
+        },
+        sizeLarge: {
+          fontSize: "var(--font-size-base)",
+          padding: "6px var(--spacing-lg)",
+          minHeight: 40,
         },
       },
     },
@@ -182,6 +209,11 @@ function makeComponentOverrides(mode: ThemeMode, palette: Theme["palette"]): The
           lineHeight: 1.2,
           border: "1px solid var(--color-panel-border)",
         },
+        sizeSmall: {
+          height: 22,
+          padding: "0 var(--spacing-xs)",
+          fontSize: "var(--font-size-2xs)",
+        },
       },
     },
     MuiInputLabel: {
@@ -239,11 +271,25 @@ function makeComponentOverrides(mode: ThemeMode, palette: Theme["palette"]): The
         root: { fontWeight: 600, fontSize: "var(--font-size-lg)" },
       },
     },
+    MuiDialogActions: {
+      styleOverrides: {
+        root: {
+          padding: "var(--spacing-md) var(--spacing-lg)",
+          gap: "var(--spacing-sm)",
+        },
+      },
+    },
     MuiListItemButton: {
       styleOverrides: {
         root: {
           borderRadius: "var(--radius-sm)",
           transition: "all var(--transition-fast)",
+          "&.Mui-selected": {
+            backgroundColor: "var(--color-accent-subtle)",
+            "&:hover": {
+              backgroundColor: "var(--color-surface-hover)",
+            },
+          },
         },
       },
     },

@@ -2,6 +2,8 @@ import { describe, test, expect, vi, beforeEach } from "vitest"
 import { render, screen, fireEvent, waitFor, within, act } from "@testing-library/react"
 import { Sidebar } from "./Sidebar.js"
 import { ConfirmDialog } from "./ConfirmDialog.js"
+import { ConfigConflictBanner } from "./ConfigConflictBanner.js"
+import { ErrorBanner } from "./ErrorBanner.js"
 import { AppProvider, useAppState } from "../state/store.js"
 import * as client from "../api/client.js"
 import { ApiError } from "../api/errors.js"
@@ -1247,5 +1249,130 @@ describe("visibility gating for sidebar polling", () => {
     })
 
     expect(mockFetchErrorLogs.mock.calls.length).toBeGreaterThan(initialCallCount)
+  })
+})
+
+describe("required selector coverage", () => {
+  beforeEach(() => {
+    vi.clearAllMocks()
+    mockListConnections.mockResolvedValue([{ name: "conn1", type: "local" }])
+    mockListConnectionHealth.mockResolvedValue([])
+    mockListSessions.mockResolvedValue({
+      targetName: "conn1",
+      mode: "local",
+      data: [{ name: "session1" }],
+    })
+    mockFetchErrorLogs.mockResolvedValue({
+      enabled: false,
+      path: null,
+      lines: [],
+      truncated: false,
+      maxLines: 1000,
+    })
+  })
+
+  test("new-session-name-input appears when clicking new session button", async () => {
+    render(
+      <TestWrapper>
+        <Sidebar />
+      </TestWrapper>,
+    )
+
+    await waitFor(() => {
+      expect(screen.getByTestId("session-card-session1")).toBeInTheDocument()
+    })
+
+    fireEvent.click(screen.getByTestId("new-session-button"))
+
+    await waitFor(() => {
+      expect(screen.getByTestId("new-session-name-input")).toBeInTheDocument()
+    })
+    expect(screen.getByPlaceholderText("Session name")).toBeInTheDocument()
+  })
+
+  test("session-search input is present", async () => {
+    render(
+      <TestWrapper>
+        <Sidebar />
+      </TestWrapper>,
+    )
+
+    await waitFor(() => {
+      expect(screen.getByTestId("session-card-session1")).toBeInTheDocument()
+    })
+
+    expect(screen.getByTestId("session-search")).toBeInTheDocument()
+    expect(screen.getByTestId("session-search")).toHaveAttribute("aria-label", "Search sessions")
+  })
+
+  test("config-conflict selector renders", async () => {
+    function ConflictSetter() {
+      const { setConfigConflict } = useAppState()
+      useEffect(() => {
+        setConfigConflict({
+          pendingConfig: {
+            schemaVersion: 1,
+            path: ".",
+            server: { bind: "127.0.0.1:7331" },
+            auth: { token: "" },
+            tmux: { path: "tmux" },
+            connections: [],
+            ui: {
+              theme: "dark",
+              windowTheme: "dark",
+              terminalFontSize: 14,
+              terminalFontWeight: "normal",
+            },
+            intelligence: {
+              enabled: false,
+              providers: [],
+              maxBytes: 20_000,
+              timeoutSec: 8,
+              minSessionIntervalSec: 60,
+              maxConcurrency: 1,
+              cacheTTLSec: 300,
+            },
+          },
+          onReload: async () => {},
+          onRetry: async () => {},
+        })
+      }, [setConfigConflict])
+      return null
+    }
+
+    render(
+      <TestWrapper>
+        <ConflictSetter />
+        <ConfigConflictBanner />
+      </TestWrapper>,
+    )
+
+    await waitFor(() => {
+      expect(screen.getByTestId("config-conflict")).toBeInTheDocument()
+    })
+    expect(screen.getByTestId("config-conflict")).toHaveTextContent("Configuration conflict")
+  })
+
+  test("error-banner selector renders", async () => {
+    function ErrorSetter() {
+      const { setError } = useAppState()
+      useEffect(() => {
+        setError({ code: "test_error", message: "Test error message" })
+      }, [setError])
+      return null
+    }
+
+    render(
+      <TestWrapper>
+        <ErrorSetter />
+        <ErrorBanner />
+      </TestWrapper>,
+    )
+
+    await waitFor(() => {
+      expect(screen.getByTestId("error-banner")).toBeInTheDocument()
+    })
+    expect(screen.getByTestId("error-banner")).toHaveTextContent("test_error")
+    expect(screen.getByTestId("error-banner")).toHaveTextContent("Test error message")
   })
 })

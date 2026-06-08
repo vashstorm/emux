@@ -1,6 +1,5 @@
-import { TextField, InputAdornment, Box } from "@mui/material"
+import { TextField, InputAdornment, Box, alpha } from "@mui/material"
 import SearchIcon from "@mui/icons-material/Search"
-import { alpha } from "@mui/material/styles"
 import { memo } from "react"
 
 interface SessionSearchProps {
@@ -40,23 +39,22 @@ export const SessionSearch = memo(function SessionSearch({ value, onChange }: Se
           },
         }}
         sx={{
-          "& .MuiInputBase-root": {
+          "& .MuiOutlinedInput-root": {
             pl: 0.5,
             bgcolor: "background.paper",
-            borderRadius: 1,
             transition: "box-shadow 200ms ease, border-color 200ms ease",
             "& .MuiOutlinedInput-notchedOutline": {
               borderColor: "divider",
             },
             "&:hover .MuiOutlinedInput-notchedOutline": {
-              borderColor: (theme) => alpha(theme.palette.primary.main, 0.3),
+              borderColor: alpha("#3b82f6", 0.3),
             },
             "&.Mui-focused": {
-              boxShadow: (theme) => `0 0 0 3px ${alpha(theme.palette.primary.main, 0.1)}`,
-            },
-            "&.Mui-focused .MuiOutlinedInput-notchedOutline": {
-              borderColor: "primary.main",
-              borderWidth: 2,
+              boxShadow: "0 0 0 3px " + alpha("#3b82f6", 0.1),
+              "& .MuiOutlinedInput-notchedOutline": {
+                borderColor: "primary.main",
+                borderWidth: 2,
+              },
             },
             "& input": {
               color: "text.primary",

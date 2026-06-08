@@ -62,7 +62,7 @@ test.describe("settings panel", () => {
 
 		await expect(page.getByTestId("settings-panel")).toContainText("local");
 
-		await page.locator(".connection-delete-btn").first().click();
+		await page.getByLabel("Delete connection").first().click();
 
 		await expect(page.getByTestId("confirm-dialog")).toBeVisible();
 		await expect(page.getByTestId("confirm-dialog")).toContainText("Delete Connection");

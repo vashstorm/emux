@@ -4,6 +4,7 @@ import {
   Accordion,
   AccordionDetails,
   AccordionSummary,
+  Card,
   Dialog,
   DialogTitle,
   DialogContent,
@@ -932,7 +933,6 @@ export function SettingsPanel() {
           placeholder="sk-xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
           autoComplete="new-password"
           fullWidth
-          className="password-input-wrapper"
           helperText={
             editor.apiKeyConfigured && !editor.isNew
               ? "A key is configured. Enter a new value to replace it, or leave blank to keep existing."
@@ -1348,7 +1348,6 @@ export function SettingsPanel() {
                       key={item.key}
                       selected={selected}
                       onClick={() => flushSync(() => setActiveTab(item.key))}
-                      className={`settings-nav-item ${selected ? "is-active" : ""}`}
                       data-testid={`settings-tab-${item.key}`}
                       sx={{
                         flex: "0 0 auto",
@@ -1358,7 +1357,7 @@ export function SettingsPanel() {
                         gap: 1,
                       }}
                     >
-                      <SectionIcon className="nav-icon" sx={{ fontSize: 16, flexShrink: 0 }} />
+                      <SectionIcon sx={{ fontSize: 16, flexShrink: 0 }} />
                       <Box sx={{ minWidth: 0 }}>
                         <Typography
                           variant="body2"
@@ -1483,7 +1482,6 @@ export function SettingsPanel() {
                           data-testid="settings-token-input"
                           fullWidth
                           autoComplete="new-password"
-                          className="password-input-wrapper"
                         />
                         <Typography
                           variant="caption"
@@ -1561,12 +1559,18 @@ export function SettingsPanel() {
                         <Box component="ul" sx={{ listStyle: "none", p: 0, m: 0 }}>
                           {connections.map((connection) => {
                             const connHealth = connectionHealth[connection.name]
-                            const statusClass =
+                            const statusColor =
                               connHealth?.status === "online"
-                                ? "is-online"
+                                ? "var(--color-success)"
                                 : connHealth?.status === "offline"
-                                  ? "is-offline"
-                                  : "is-unknown"
+                                  ? "var(--color-danger)"
+                                  : "var(--color-text-muted)"
+                            const statusLabel =
+                              connHealth?.status === "online"
+                                ? "Online"
+                                : connHealth?.status === "offline"
+                                  ? `Offline: ${connHealth.errorCode ?? connHealth.message ?? "unknown"}`
+                                  : "Unknown"
                             const typeLabel = connection.type === "ssh" ? "SSH" : "Local"
                             const subtitle =
                               connection.type === "ssh" && connection.host
@@ -1574,44 +1578,38 @@ export function SettingsPanel() {
                                 : "System Terminal"
 
                             return (
-                              <Box
+                              <Card
                                 key={connection.name}
+                                variant="outlined"
                                 component="li"
-                                className="settings-connection-item"
                                 sx={{
                                   display: "flex",
                                   alignItems: "center",
                                   justifyContent: "space-between",
                                   p: 1.5,
                                   mb: 1,
-                                  border: 1,
-                                  borderColor: "divider",
-                                  borderRadius: 1,
-                                  bgcolor: "background.paper",
                                 }}
                               >
-                                <Box
-                                  className="settings-connection-info"
-                                  sx={{ display: "flex", alignItems: "center", gap: 2 }}
-                                >
-                                  <div
-                                    className={`connection-status-dot ${statusClass}`}
-                                    title={
-                                      connHealth?.status === "online"
-                                        ? "Online"
-                                        : connHealth?.status === "offline"
-                                          ? `Offline: ${connHealth.errorCode ?? connHealth.message ?? "unknown"}`
-                                          : "Unknown"
-                                    }
+                                <Box sx={{ display: "flex", alignItems: "center", gap: 2 }}>
+                                  <Box
+                                    component="span"
+                                    sx={{
+                                      width: 7,
+                                      height: 7,
+                                      borderRadius: "50%",
+                                      flexShrink: 0,
+                                      bgcolor: statusColor,
+                                    }}
+                                    title={statusLabel}
+                                    aria-label={statusLabel}
                                   />
-                                  <Box className="settings-connection-details">
+                                  <Box>
                                     <Stack
                                       direction="row"
                                       spacing={1}
                                       sx={{ alignItems: "center" }}
                                     >
                                       <Typography
-                                        className="settings-connection-name"
                                         variant="body2"
                                         sx={{ fontWeight: 700 }}
                                       >
@@ -1620,7 +1618,6 @@ export function SettingsPanel() {
                                       <Chip label={typeLabel} size="small" variant="outlined" />
                                     </Stack>
                                     <Typography
-                                      className="settings-connection-meta"
                                       variant="caption"
                                       color="text.secondary"
                                     >
@@ -1628,14 +1625,10 @@ export function SettingsPanel() {
                                     </Typography>
                                   </Box>
                                 </Box>
-                                <Box
-                                  className="settings-connection-actions"
-                                  sx={{ display: "flex", gap: 0.5 }}
-                                >
+                                <Box sx={{ display: "flex", gap: 0.5 }}>
                                   <Tooltip title="Edit connection">
                                     <IconButton
                                       type="button"
-                                      className="connection-edit-btn"
                                       onClick={() => handleEditConnection(connection)}
                                       aria-label="Edit connection"
                                       size="small"
@@ -1646,7 +1639,6 @@ export function SettingsPanel() {
                                   <Tooltip title="Delete connection">
                                     <IconButton
                                       type="button"
-                                      className="connection-delete-btn"
                                       onClick={() => handleDeleteConnection(connection)}
                                       aria-label="Delete connection"
                                       size="small"
@@ -1656,7 +1648,7 @@ export function SettingsPanel() {
                                     </IconButton>
                                   </Tooltip>
                                 </Box>
-                              </Box>
+                              </Card>
                             )
                           })}
                         </Box>
@@ -1758,7 +1750,6 @@ export function SettingsPanel() {
                         ) : (
                           <Box
                             component="ul"
-                            className="intelligence-providers-list"
                             data-testid="intelligence-providers-list"
                             sx={{
                               listStyle: "none",
@@ -1776,10 +1767,10 @@ export function SettingsPanel() {
                                 formState.editingProvider?.originalName === provider.name &&
                                 !formState.editingProvider.isNew
                               return (
-                                <Box
+                                <Card
                                   key={provider.name}
                                   component="li"
-                                  className={`intelligence-provider-card ${isActive ? "is-active" : ""}`}
+                                  variant="outlined"
                                   data-testid={`intelligence-provider-card-${provider.name}`}
                                   sx={{
                                     display: "flex",
@@ -1788,9 +1779,7 @@ export function SettingsPanel() {
                                     justifyContent: "space-between",
                                     gap: 2,
                                     p: 1.5,
-                                    border: 1,
-                                    borderColor: isActive ? "primary.main" : "divider",
-                                    borderRadius: 1,
+                                    borderColor: isActive ? "primary.main" : undefined,
                                     position: "relative",
                                     bgcolor: isActive ? "action.selected" : "background.paper",
                                   }}
@@ -1804,7 +1793,6 @@ export function SettingsPanel() {
                                     }}
                                   >
                                     <Box
-                                      className="intelligence-provider-info"
                                       sx={{
                                         display: "flex",
                                         flexDirection: "column",
@@ -1818,7 +1806,6 @@ export function SettingsPanel() {
                                         sx={{ alignItems: "center", minWidth: 0 }}
                                       >
                                         <Typography
-                                          className="intelligence-provider-name"
                                           variant="body2"
                                           sx={{ fontWeight: 700 }}
                                           noWrap
@@ -1830,18 +1817,15 @@ export function SettingsPanel() {
                                         )}
                                       </Stack>
                                       <Box
-                                        className="intelligence-provider-meta"
                                         sx={{ display: "flex", alignItems: "center", gap: 1 }}
                                       >
                                         <Chip
-                                          className="intelligence-provider-badge"
                                           data-testid={`provider-type-badge-${provider.name}`}
                                           label={provider.provider}
                                           size="small"
                                           variant="outlined"
                                         />
                                         <Typography
-                                          className="intelligence-provider-model"
                                           component="span"
                                           variant="caption"
                                           color="text.secondary"
@@ -1850,7 +1834,6 @@ export function SettingsPanel() {
                                         </Typography>
                                         {provider.apiKeyConfigured && (
                                           <Chip
-                                            className="intelligence-provider-key-configured"
                                             data-testid={`provider-key-configured-${provider.name}`}
                                             label="Configured"
                                             size="small"
@@ -1861,7 +1844,6 @@ export function SettingsPanel() {
                                       </Box>
                                     </Box>
                                     <Box
-                                      className="intelligence-provider-actions"
                                       sx={{ display: "flex", gap: 0.5, flexShrink: 0 }}
                                     >
                                       <Tooltip
@@ -1872,7 +1854,6 @@ export function SettingsPanel() {
                                         <span>
                                           <IconButton
                                             type="button"
-                                            className={`intelligence-set-active-btn ${isActive ? "is-active" : ""}`}
                                             onClick={() =>
                                               setFormState((current) =>
                                                 current
@@ -1901,7 +1882,6 @@ export function SettingsPanel() {
                                         <span>
                                           <IconButton
                                             type="button"
-                                            className="intelligence-edit-btn"
                                             onClick={() =>
                                               setFormState((current) =>
                                                 current
@@ -1934,7 +1914,6 @@ export function SettingsPanel() {
                                         <span>
                                           <IconButton
                                             type="button"
-                                            className="intelligence-delete-btn"
                                             onClick={() => {
                                               setFormState((current) => {
                                                 if (!current) return current
@@ -1970,12 +1949,19 @@ export function SettingsPanel() {
                                     formState.editingProvider &&
                                     renderProviderEditor(formState.editingProvider)}
                                   {isActive && (
-                                    <div
-                                      className="intelligence-provider-active-indicator"
+                                    <Box
                                       data-testid={`provider-active-indicator-${provider.name}`}
+                                      sx={{
+                                        position: "absolute",
+                                        left: 0,
+                                        top: 0,
+                                        bottom: 0,
+                                        width: 3,
+                                        bgcolor: "primary.main",
+                                      }}
                                     />
                                   )}
-                                </Box>
+                                </Card>
                               )
                             })}
                           </Box>
@@ -2151,7 +2137,6 @@ export function SettingsPanel() {
                           placeholder={"sk-xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"}
                           fullWidth
                           autoComplete="new-password"
-                          className="password-input-wrapper"
                           sx={{ mt: 2 }}
                           slotProps={{
                             htmlInput: {

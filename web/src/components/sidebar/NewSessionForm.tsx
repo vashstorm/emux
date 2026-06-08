@@ -1,5 +1,4 @@
 import { TextField, Button, Stack, Box } from "@mui/material"
-import { alpha } from "@mui/material/styles"
 
 interface NewSessionFormProps {
   value: string
@@ -32,21 +31,8 @@ export function NewSessionForm({ value, onChange, onSubmit, onCancel }: NewSessi
         data-testid="new-session-name-input"
         sx={{
           mb: "var(--spacing-sm)",
-          "& .MuiInputBase-root": {
-            bgcolor: "background.paper",
-            borderRadius: 1,
-            fontSize: "var(--font-size-xs)",
-            color: "text.primary",
-            "& .MuiOutlinedInput-notchedOutline": {
-              borderColor: "divider",
-            },
-            "&:focus-within .MuiOutlinedInput-notchedOutline": {
-              borderColor: "primary.main",
-              boxShadow: (theme) => `0 0 0 2px ${alpha(theme.palette.primary.main, 0.1)}`,
-            },
-            "& input::placeholder": {
-              color: "text.disabled",
-            },
+          "& .MuiOutlinedInput-input::placeholder": {
+            color: "text.disabled",
           },
         }}
       />
@@ -57,13 +43,10 @@ export function NewSessionForm({ value, onChange, onSubmit, onCancel }: NewSessi
           size="small"
           variant="outlined"
           sx={{
-            px: 1,
-            fontSize: "var(--font-size-xs)",
             borderColor: "divider",
             color: "text.primary",
             "&:hover": {
               bgcolor: "action.hover",
-              borderColor: (theme) => alpha(theme.palette.primary.main, 0.3),
               color: "primary.main",
             },
           }}
@@ -75,8 +58,6 @@ export function NewSessionForm({ value, onChange, onSubmit, onCancel }: NewSessi
           size="small"
           variant="contained"
           sx={{
-            px: 1,
-            fontSize: "var(--font-size-xs)",
             bgcolor: "primary.main",
             "&:hover": {
               bgcolor: "primary.dark",

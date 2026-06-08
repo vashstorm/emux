@@ -15,6 +15,7 @@ import {
   Tooltip,
   FormControlLabel,
   Checkbox,
+  Chip,
 } from "@mui/material"
 import CloseIcon from "@mui/icons-material/Close"
 import RefreshIcon from "@mui/icons-material/Refresh"
@@ -46,6 +47,16 @@ function formatTimestamp(isoStr: string): string {
   } catch {
     return isoStr
   }
+}
+
+const LEVEL_COLORS: Record<string, { chip: "error" | "warning" | "info" | "default"; border: string }> = {
+  ERROR: { chip: "error", border: "var(--color-danger)" },
+  WARN: { chip: "warning", border: "var(--color-warning)" },
+  INFO: { chip: "info", border: "var(--color-success)" },
+}
+
+function getLevelColors(level: string | undefined) {
+  return LEVEL_COLORS[level ?? ""] ?? { chip: "default" as const, border: "var(--color-text-disabled)" }
 }
 
 function highlightText(text: string, query: string): React.ReactNode {
@@ -80,6 +91,7 @@ export function ErrorLogsPanel() {
   const [autoScroll, setAutoScroll] = useState(true)
   const [copiedPath, setCopiedPath] = useState(false)
   const [copiedIndex, setCopiedIndex] = useState<number | null>(null)
+  const copiedIndexTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
   const logsContainerRef = useRef<HTMLDivElement>(null)
 
   const fetchLogsf = useCallback(async () => {
@@ -131,6 +143,22 @@ export function ErrorLogsPanel() {
     }
   }, [showErrorLogsPanel, autoScroll, scrollToBottom])
 
+  // Reset copied state when log lines change to avoid showing "Copied!" on wrong entry
+  useEffect(() => {
+    setCopiedIndex(null)
+    if (copiedIndexTimerRef.current) {
+      clearTimeout(copiedIndexTimerRef.current)
+      copiedIndexTimerRef.current = null
+    }
+  }, [logLines])
+
+  // Cleanup timer on unmount
+  useEffect(() => {
+    return () => {
+      if (copiedIndexTimerRef.current) clearTimeout(copiedIndexTimerRef.current)
+    }
+  }, [])
+
   const closePanel = () => {
     setShowErrorLogsPanel(false)
   }
@@ -148,7 +176,8 @@ export function ErrorLogsPanel() {
     try {
       await navigator.clipboard.writeText(text)
       setCopiedIndex(index)
-      setTimeout(() => setCopiedIndex(null), 1500)
+      if (copiedIndexTimerRef.current) clearTimeout(copiedIndexTimerRef.current)
+      copiedIndexTimerRef.current = setTimeout(() => setCopiedIndex(null), 1500)
     } catch {}
   }
 
@@ -367,95 +396,131 @@ export function ErrorLogsPanel() {
                   </Typography>
                 </Box>
               ) : (
-                filteredGroups.map((group: LogGroup, idx) => (
-                  <Box
+                filteredGroups.map((group: LogGroup) => (
+                  <Paper
                     key={`${group.originalIndex}-${group.head.raw}`}
-                    component="code"
+                    variant="outlined"
                     data-testid="error-log-entry"
-                    className="error-log-entry"
-                    style={{
-                      borderLeftColor:
-                        group.head.level === "ERROR"
-                          ? "var(--color-danger)"
-                          : group.head.level === "WARN"
-                            ? "var(--color-warning)"
-                            : group.head.level === "INFO"
-                              ? "var(--color-success)"
-                              : "var(--color-text-disabled)",
+                    sx={{
+                      position: "relative",
+                      display: "flex",
+                      flexDirection: "column",
+                      gap: "var(--spacing-xs)",
+                      padding: "var(--spacing-sm) var(--spacing-md)",
+                      borderRadius: "var(--radius-sm)",
+                      fontSize: "var(--font-size-xs)",
+                      lineHeight: 1.5,
+                      fontFamily: "var(--font-mono)",
+                      borderLeft: `3px solid ${getLevelColors(group.head.level).border}`,
                       whiteSpace: wordWrap ? "pre-wrap" : "pre",
                       overflowX: wordWrap ? "visible" : "auto",
+                      transition: "all var(--transition-fast)",
+                      "&:hover": {
+                        transform: "translateX(2px)",
+                        borderLeftWidth: 5,
+                        boxShadow: "var(--shadow-md)",
+                        backgroundColor: "var(--color-surface-hover)",
+                        "& .MuiIconButton-root": { opacity: 1 },
+                      },
                     }}
                   >
-                    <div className="error-log-entry-row">
+                    <Stack direction="row" sx={{ alignItems: "flex-start", flexWrap: "wrap", gap: "var(--spacing-sm)", width: "100%" }}>
                       {group.head.isParsed ? (
                         <>
-                          <div className="error-log-entry-meta">
-                            <span
-                              className={`error-log-entry-level level-${group.head.level?.toLowerCase() ?? "other"}`}
-                            >
-                              {group.head.level}
-                            </span>
+                          <Stack direction="row" sx={{ alignItems: "center", gap: "var(--spacing-sm)", flexShrink: 0 }}>
+                            <Chip
+                              label={group.head.level}
+                              size="small"
+                              color={getLevelColors(group.head.level).chip}
+                              sx={{ textTransform: "uppercase", letterSpacing: "0.5px", fontWeight: "var(--font-weight-bold)", fontSize: "var(--font-size-2xs)" }}
+                            />
                             {group.head.timestamp && (
-                              <>
-                                {" "}
-                                <Tooltip title={group.head.timestamp} arrow>
-                                  <span className="error-log-entry-timestamp">
-                                    {formatTimestamp(group.head.timestamp)}
-                                  </span>
-                                </Tooltip>
-                              </>
+                              <Tooltip title={group.head.timestamp} arrow>
+                                <Typography
+                                  variant="caption"
+                                  sx={{ color: "var(--color-text-disabled)", fontSize: "10.5px", whiteSpace: "nowrap", fontVariantNumeric: "tabular-nums" }}
+                                >
+                                  {formatTimestamp(group.head.timestamp)}
+                                </Typography>
+                              </Tooltip>
                             )}
                             {group.head.target && (
-                              <>
-                                {" "}
-                                <span className="error-log-entry-target">{group.head.target}</span>
-                              </>
+                              <Typography
+                                variant="caption"
+                                sx={{ color: "var(--color-accent)", fontWeight: "var(--font-weight-semibold)", whiteSpace: "nowrap", fontSize: "var(--font-size-2xs)" }}
+                              >
+                                {group.head.target}
+                              </Typography>
                             )}
-                          </div>{" "}
-                          <span className="error-log-entry-message">
+                          </Stack>{" "}
+                          <Typography
+                            variant="body2"
+                            sx={{ flex: 1, minWidth: 240, color: "var(--color-text)", wordBreak: "break-all", fontSize: "var(--font-size-sm)" }}
+                          >
                             {highlightText(group.head.message, searchQuery)}
-                          </span>
+                          </Typography>
                         </>
                       ) : (
-                        <span className="error-log-entry-message">
-                          {highlightText(group.head.raw, searchQuery)}
-                        </span>
-                      )}
-                    </div>
-                    {group.continuations.length > 0 && (
-                      <pre className="error-log-entry-stack">
-                        {group.continuations.map((c) => c.raw).join("\n")}
-                      </pre>
-                    )}
-                    <div className="error-log-entry-copy-btn">
-                      <Tooltip
-                        title={copiedIndex === group.originalIndex ? "Copied!" : "Copy entry"}
-                        arrow
-                        placement="left"
-                      >
-                        <IconButton
-                          size="small"
-                          onClick={(e) => {
-                            e.stopPropagation()
-                            const fullText = [group.head.raw, ...group.continuations.map((c) => c.raw)].join("\n")
-                            void handleCopyText(fullText, group.originalIndex)
-                          }}
-                          sx={{
-                            p: 0.5,
-                            backgroundColor: "var(--color-surface)",
-                            border: "1px solid var(--color-panel-border)",
-                            "&:hover": { backgroundColor: "var(--color-surface-hover)" },
-                          }}
+                        <Typography
+                          variant="body2"
+                          sx={{ flex: 1, minWidth: 240, color: "var(--color-text)", wordBreak: "break-all", fontSize: "var(--font-size-sm)" }}
                         >
-                          {copiedIndex === group.originalIndex ? (
-                            <CheckIcon sx={{ fontSize: 13, color: "var(--color-success)" }} />
-                          ) : (
-                            <ContentCopyIcon sx={{ fontSize: 13 }} />
-                          )}
-                        </IconButton>
-                      </Tooltip>
-                    </div>
-                  </Box>
+                          {highlightText(group.head.raw, searchQuery)}
+                        </Typography>
+                      )}
+                    </Stack>
+                    {group.continuations.length > 0 && (
+                      <Box
+                        component="pre"
+                        sx={{
+                          margin: 0,
+                          padding: "var(--spacing-xs) var(--spacing-sm)",
+                          borderLeft: "2px solid var(--color-panel-border)",
+                          marginLeft: "var(--spacing-sm)",
+                          color: "var(--color-text-muted)",
+                          fontSize: "var(--font-size-2xs)",
+                          fontFamily: "var(--font-mono)",
+                          lineHeight: 1.6,
+                          whiteSpace: "pre-wrap",
+                          wordBreak: "break-all",
+                          opacity: 0.8,
+                        }}
+                      >
+                        {group.continuations.map((c) => c.raw).join("\n")}
+                      </Box>
+                    )}
+                    <Tooltip
+                      title={copiedIndex === group.originalIndex ? "Copied!" : "Copy entry"}
+                      arrow
+                      placement="left"
+                    >
+                      <IconButton
+                        size="small"
+                        onClick={(e) => {
+                          e.stopPropagation()
+                          const fullText = [group.head.raw, ...group.continuations.map((c) => c.raw)].join("\n")
+                          void handleCopyText(fullText, group.originalIndex)
+                        }}
+                        sx={{
+                          position: "absolute",
+                          top: "var(--spacing-xs)",
+                          right: "var(--spacing-xs)",
+                          p: 0.5,
+                          opacity: 0,
+                          backgroundColor: "var(--color-surface)",
+                          border: "1px solid var(--color-panel-border)",
+                          transition: "opacity var(--transition-fast), transform var(--transition-fast)",
+                          "&:hover": { backgroundColor: "var(--color-surface-hover)", transform: "scale(1.08)" },
+                        }}
+                      >
+                        {copiedIndex === group.originalIndex ? (
+                          <CheckIcon sx={{ fontSize: 13, color: "var(--color-success)" }} />
+                        ) : (
+                          <ContentCopyIcon sx={{ fontSize: 13 }} />
+                        )}
+                      </IconButton>
+                    </Tooltip>
+                  </Paper>
                 ))
               )}
 

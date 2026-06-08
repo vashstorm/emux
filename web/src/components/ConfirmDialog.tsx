@@ -2,9 +2,9 @@ import {
   Dialog,
   DialogTitle,
   DialogContent,
+  DialogContentText,
   DialogActions,
   Button,
-  Typography,
 } from "@mui/material"
 import { useAppState } from "../state/store.js"
 
@@ -14,12 +14,20 @@ export function ConfirmDialog() {
   const dismiss = () => setConfirmDialog(null)
 
   return (
-    <Dialog open={!!confirmDialog} onClose={dismiss} data-testid="confirm-dialog">
+    <Dialog
+      open={!!confirmDialog}
+      onClose={dismiss}
+      data-testid="confirm-dialog"
+      aria-labelledby="confirm-dialog-title"
+      aria-describedby="confirm-dialog-description"
+    >
       {confirmDialog && (
         <>
-          <DialogTitle>{confirmDialog.title}</DialogTitle>
+          <DialogTitle id="confirm-dialog-title">{confirmDialog.title}</DialogTitle>
           <DialogContent>
-            <Typography>{confirmDialog.message}</Typography>
+            <DialogContentText id="confirm-dialog-description">
+              {confirmDialog.message}
+            </DialogContentText>
           </DialogContent>
           <DialogActions>
             <Button onClick={dismiss} data-testid="confirm-dialog-cancel">

@@ -201,4 +201,43 @@ describe("ErrorLogsPanel", () => {
       expect(mockFetchErrorLogs).toHaveBeenCalledTimes(2)
     })
   })
+
+  test("cancel button closes confirm dialog without clearing logs", async () => {
+    mockFetchErrorLogs.mockResolvedValue({
+      enabled: true,
+      path: "/tmp/emux-error.log",
+      lines: ["ERROR to clear"],
+      truncated: false,
+      maxLines: 1000,
+    })
+
+    render(
+      <TestWrapper>
+        {openErrorLogsPanel()}
+        <ErrorLogsPanel />
+        <ConfirmDialog />
+      </TestWrapper>,
+    )
+
+    await waitFor(() => {
+      expect(screen.getByTestId("error-logs-panel")).toBeInTheDocument()
+    })
+    await waitFor(() => {
+      expect(screen.getByTestId("error-logs-clear")).not.toBeDisabled()
+    })
+
+    fireEvent.click(screen.getByTestId("error-logs-clear"))
+
+    await waitFor(() => {
+      expect(screen.getByTestId("confirm-dialog")).toBeInTheDocument()
+    })
+
+    fireEvent.click(screen.getByTestId("confirm-dialog-cancel"))
+
+    await waitFor(() => {
+      expect(screen.queryByTestId("confirm-dialog")).not.toBeInTheDocument()
+    })
+
+    expect(mockClearErrorLogs).not.toHaveBeenCalled()
+  })
 })
