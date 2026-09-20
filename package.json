@@ -1,88 +1,88 @@
 {
-  "name": "emux-electron",
-  "private": true,
-  "version": "0.1.0",
-  "description": "Web-based tmux management - Electron edition",
-  "author": "Emux Team",
-  "type": "module",
-  "main": "out/main/index.js",
-  "scripts": {
-    "dev": "electron-vite dev",
-    "build": "electron-vite build",
-    "preview": "electron-vite preview",
-    "postinstall": "electron-builder install-app-deps",
-    "electron-rebuild": "electron-rebuild -f -w better-sqlite3 -w node-pty",
-    "electron-test": "npm rebuild better-sqlite3 node-pty && vitest run electron"
-  },
-  "dependencies": {
-    "better-sqlite3": "^11.8.1",
-    "electron-log": "^5.3.2",
-    "jsonc-parser": "^3.3.1",
-    "node-pty": "^1.0.0",
-    "pino": "^9.6.0",
-    "uuid": "^11.1.0",
-    "ws": "^8.21.0",
-    "zod": "^3.24.2"
-  },
-  "devDependencies": {
-    "@electron/notarize": "^2.5.0",
-    "@types/better-sqlite3": "^7.6.12",
-    "@types/node": "^22.15.3",
-    "@types/uuid": "^10.0.0",
-    "@types/ws": "^8.18.1",
-    "electron": "^35.7.5",
-    "electron-builder": "^26.0.0",
-    "electron-rebuild": "^3.2.9",
-    "electron-vite": "^2.3.0",
-    "typescript": "^5.7.3",
-    "vite": "^5.4.0",
-    "vitest": "^3.2.4"
-  },
-  "build": {
-    "appId": "dev.tshouse.emux",
-    "productName": "Emux",
-    "directories": {
-      "output": "dist-electron"
-    },
-    "files": [
-      "out/**/*",
-      "web/dist/**/*",
-      "!web/dist/**/*.map"
-    ],
-    "extraResources": [
-      {
-        "from": "skills",
-        "to": "skills"
-      }
-    ],
-    "mac": {
-      "category": "public.app-category.developer-tools",
-      "hardenedRuntime": true,
-      "gatekeeperAssess": false,
-      "entitlements": "electron/entitlements.mac.plist",
-      "entitlementsInherit": "electron/entitlements.mac.plist",
-      "extendInfo": {
-        "NSMicrophoneUsageDescription": "Emux uses the microphone for local voice control with the AI Assistant."
-      }
-    },
-    "dmg": {
-      "contents": [
-        {
-          "x": 130,
-          "y": 220
-        },
-        {
-          "x": 410,
-          "y": 220,
-          "type": "link",
-          "path": "/Applications"
-        }
-      ]
-    },
-    "asar": true,
-    "asarUnpack": [
-      "**/*.node",
-      "node_modules/node-pty/build/Release/spawn-helper"
-    ]
-  }
+	"name": "emux-electron",
+	"private": true,
+	"version": "0.1.0",
+	"description": "Web-based tmux management - Electron edition",
+	"author": "Emux Team",
+	"type": "module",
+	"main": "out/main/index.js",
+	"scripts": {
+		"dev": "electron-vite dev",
+		"build": "electron-vite build",
+		"preview": "electron-vite preview",
+		"postinstall": "electron-builder install-app-deps",
+		"electron-rebuild": "electron-rebuild -f -w better-sqlite3 -w node-pty",
+		"electron-test": "npm rebuild better-sqlite3 node-pty && vitest run electron"
+	},
+	"dependencies": {
+		"better-sqlite3": "^11.8.1",
+		"electron-log": "^5.3.2",
+		"jsonc-parser": "^3.3.1",
+		"node-pty": "^1.0.0",
+		"pino": "^9.6.0",
+		"uuid": "^11.1.0",
+		"ws": "^8.21.0",
+		"zod": "^3.24.2"
+	},
+	"devDependencies": {
+		"@electron/notarize": "^2.5.0",
+		"@types/better-sqlite3": "^7.6.12",
+		"@types/node": "^22.15.3",
+		"@types/uuid": "^10.0.0",
+		"@types/ws": "^8.18.1",
+		"electron": "^35.7.5",
+		"electron-builder": "^26.0.0",
+		"electron-rebuild": "^3.2.9",
+		"electron-vite": "^2.3.0",
+		"typescript": "^6.0.3",
+		"vite": "^5.4.0",
+		"vitest": "^3.2.4"
+	},
+	"build": {
+		"appId": "dev.tshouse.emux",
+		"productName": "Emux",
+		"directories": {
+			"output": "dist-electron"
+		},
+		"files": [
+			"out/**/*",
+			"web/dist/**/*",
+			"!web/dist/**/*.map"
+		],
+		"extraResources": [
+			{
+				"from": "skills",
+				"to": "skills"
+			}
+		],
+		"mac": {
+			"category": "public.app-category.developer-tools",
+			"hardenedRuntime": true,
+			"gatekeeperAssess": false,
+			"entitlements": "electron/entitlements.mac.plist",
+			"entitlementsInherit": "electron/entitlements.mac.plist",
+			"extendInfo": {
+				"NSMicrophoneUsageDescription": "Emux uses the microphone for local voice control with the AI Assistant."
+			}
+		},
+		"dmg": {
+			"contents": [
+				{
+					"x": 130,
+					"y": 220
+				},
+				{
+					"x": 410,
+					"y": 220,
+					"type": "link",
+					"path": "/Applications"
+				}
+			]
+		},
+		"asar": true,
+		"asarUnpack": [
+			"**/*.node",
+			"node_modules/node-pty/build/Release/spawn-helper"
+		]
+	}
 }
