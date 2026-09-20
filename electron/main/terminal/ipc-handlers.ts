@@ -17,6 +17,13 @@ export function initTerminalIpc(mainWindow: BrowserWindow, tmuxPath?: string): v
   sessionManager = new SessionManager(tmuxPath);
 }
 
+/**
+ * Update the main window reference when the window is recreated (macOS activate)
+ */
+export function updateTerminalMainWindow(mainWindow: BrowserWindow): void {
+  mainWindowRef = mainWindow;
+}
+
 export function getSessionManager(): SessionManager | null {
   return sessionManager;
 }

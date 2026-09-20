@@ -42,6 +42,14 @@ export function setIpcHandlerServices(services: IpcHandlerServices): void {
 }
 
 /**
+ * Update the main window reference when the window is recreated (macOS activate)
+ */
+export function updateMainWindowRef(mainWindow: BrowserWindow): void {
+  mainWindowRef = mainWindow
+  log.info('IPC main window reference updated')
+}
+
+/**
  * Validate that the event sender is from the main window
  * This prevents malicious renderer processes from sending IPC to main
  */

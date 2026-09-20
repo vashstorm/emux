@@ -2,7 +2,8 @@ import { app, BrowserWindow } from 'electron'
 import log from 'electron-log/main'
 import { join } from 'path'
 import { createMainWindow } from './window.js'
-import { registerIpcHandlers } from './ipc-handlers.js'
+import { registerIpcHandlers, updateMainWindowRef } from './ipc-handlers.js'
+import { updateTerminalMainWindow } from './terminal/ipc-handlers.js'
 import { initializeAppState, setConfigStore, setTmuxAdapter, setStorage, getAppState } from './app-state.js'
 import {
   setupGracefulShutdown,
@@ -124,6 +125,8 @@ app.whenReady().then(async () => {
   app.on('activate', () => {
     if (BrowserWindow.getAllWindows().length === 0) {
       mainWindow = createMainWindow()
+      updateMainWindowRef(mainWindow)
+      updateTerminalMainWindow(mainWindow)
       log.info('Main window recreated on activate')
     }
   })
